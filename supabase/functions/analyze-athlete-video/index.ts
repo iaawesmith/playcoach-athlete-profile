@@ -504,7 +504,7 @@ type PipelineLogData = {
   }
 }
 
-type CoachCall = { text: string; raw: string; inputTokens?: number; outputTokens?: number; reportedModel: string | null }
+type CoachCall = { text: string; raw: string; inputTokens?: number; outputTokens?: number; reportedModel: string | null; stopReason: string | null }
 
 /** One adapter per provider. Neither receives athlete names (prompts are anonymized upstream). */
 async function callCoachModel(
@@ -546,13 +546,16 @@ async function callCoachModel(
   }
   const reportedModel = typeof data.model === 'string' ? data.model : null
   if (m.provider === 'anthropic') {
-    const block = Array.isArray(data.content) ? data.content[0] : null
+    const block = Array.isArray(data.content)
+      ? data.content.find((b: { type?: unknown }) => b?.type === 'text') ?? null
+      : null
     return {
       text: typeof block?.text === 'string' ? block.text : '',
       raw,
       inputTokens: typeof data.usage?.input_tokens === 'number' ? data.usage.input_tokens : undefined,
       outputTokens: typeof data.usage?.output_tokens === 'number' ? data.usage.output_tokens : undefined,
       reportedModel,
+      stopReason: typeof data.stop_reason === 'string' ? data.stop_reason : null,
     }
   }
   const text = data.choices?.[0]?.message?.content
@@ -562,6 +565,7 @@ async function callCoachModel(
     inputTokens: typeof data.usage?.prompt_tokens === 'number' ? data.usage.prompt_tokens : undefined,
     outputTokens: typeof data.usage?.completion_tokens === 'number' ? data.usage.completion_tokens : undefined,
     reportedModel,
+    stopReason: typeof data.choices?.[0]?.finish_reason === 'string' ? data.choices[0].finish_reason : null,
   }
 }
 
@@ -608,6 +612,7 @@ type ClaudeCallResult = {
     response: string | null
     input_tokens: number | null
     output_tokens: number | null
+    stop_reason?: string | null
     skipped_reason: string | null
     feedback_check?: FeedbackCheckRecord
   }
@@ -3994,6 +3999,7 @@ async function callClaude(
       response: feedback,
       input_tokens: inputTokens ?? null,
       output_tokens: outputTokens ?? null,
+      stop_reason: call.stopReason,
       skipped_reason: null,
     },
   }

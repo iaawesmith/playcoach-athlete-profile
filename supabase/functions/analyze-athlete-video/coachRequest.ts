@@ -1,5 +1,5 @@
 /** Fixed output budget, independent of preserved legacy node settings. */
-export const MAX_COACH_OUTPUT_TOKENS = 500;
+export const MAX_COACH_OUTPUT_TOKENS = 2000;
 
 export function coachRequestBody(provider: string, model: string, system: string, prompt: string) {
   return provider === 'anthropic'

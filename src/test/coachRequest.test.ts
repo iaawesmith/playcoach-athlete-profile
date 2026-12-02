@@ -4,8 +4,8 @@ import { checkFeedback, buildFallbackFeedback } from "../../supabase/functions/a
 
 describe("fixed coaching output budget", () => {
   it.each(["anthropic", "lovable_ai"])("caps %s requests independently of node settings", provider => {
-    expect(coachRequestBody(provider, "model", "system", "prompt").max_tokens).toBe(500);
-    expect(MAX_COACH_OUTPUT_TOKENS).toBe(500);
+    expect(coachRequestBody(provider, "model", "system", "prompt").max_tokens).toBe(2000);
+    expect(MAX_COACH_OUTPUT_TOKENS).toBe(2000);
   });
   it("still rejects 161 words even when they fit the token budget", () => {
     const response = Array(161).fill("go").join(" ");
