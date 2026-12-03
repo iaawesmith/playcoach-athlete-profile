@@ -27,6 +27,7 @@ export type Database = {
           updated_at: string
           urgency: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string
@@ -63,6 +64,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           content?: string
           created_at?: string
@@ -87,21 +89,22 @@ export type Database = {
         Row: {
           cache_key: string
           created_at: string
-          data: Json
+          data: NonNullable<Json>
           id: string
           synced_at: string
         }
+        ComputedFields: never
         Insert: {
           cache_key: string
           created_at?: string
-          data?: Json
+          data?: NonNullable<Json>
           id?: string
           synced_at?: string
         }
         Update: {
           cache_key?: string
           created_at?: string
-          data?: Json
+          data?: NonNullable<Json>
           id?: string
           synced_at?: string
         }
@@ -117,6 +120,7 @@ export type Database = {
           updated_at: string
           url: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string
@@ -145,6 +149,7 @@ export type Database = {
           tab_key: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           content?: string
           created_at?: string
@@ -163,25 +168,25 @@ export type Database = {
       }
       athlete_lab_nodes: {
         Row: {
-          badges: Json
+          badges: NonNullable<Json>
           camera_guidelines: string
           clip_duration_max: number
           clip_duration_min: number
           coaching_cues_migration_status: string
           coaching_model: string | null
           coaching_provider: string | null
-          common_errors: Json
+          common_errors: NonNullable<Json>
           confidence_handling: string
           created_at: string
           det_frequency_defender: number
           det_frequency_multiple: number
           det_frequency_solo: number
-          elite_videos: Json
-          form_checkpoints: Json
+          elite_videos: NonNullable<Json>
+          form_checkpoints: NonNullable<Json>
           icon_url: string | null
           id: string
-          key_metrics: Json
-          knowledge_base: Json
+          key_metrics: NonNullable<Json>
+          knowledge_base: NonNullable<Json>
           llm_max_words: number
           llm_prompt_template: string
           llm_system_instructions: string
@@ -189,38 +194,39 @@ export type Database = {
           name: string
           node_version: number
           overview: string
-          phase_breakdown: Json
+          phase_breakdown: NonNullable<Json>
           phase_context_mode: string
           position: string | null
-          reference_calibrations: Json
+          reference_calibrations: NonNullable<Json>
           reference_fallback_behavior: string
-          score_bands: Json
+          score_bands: NonNullable<Json>
           scoring_renormalize_on_skip: boolean
           scoring_rules: string
           segmentation_method: string
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          badges?: Json
+          badges?: NonNullable<Json>
           camera_guidelines?: string
           clip_duration_max?: number
           clip_duration_min?: number
           coaching_cues_migration_status?: string
           coaching_model?: string | null
           coaching_provider?: string | null
-          common_errors?: Json
+          common_errors?: NonNullable<Json>
           confidence_handling?: string
           created_at?: string
           det_frequency_defender?: number
           det_frequency_multiple?: number
           det_frequency_solo?: number
-          elite_videos?: Json
-          form_checkpoints?: Json
+          elite_videos?: NonNullable<Json>
+          form_checkpoints?: NonNullable<Json>
           icon_url?: string | null
           id?: string
-          key_metrics?: Json
-          knowledge_base?: Json
+          key_metrics?: NonNullable<Json>
+          knowledge_base?: NonNullable<Json>
           llm_max_words?: number
           llm_prompt_template?: string
           llm_system_instructions?: string
@@ -228,12 +234,12 @@ export type Database = {
           name: string
           node_version?: number
           overview?: string
-          phase_breakdown?: Json
+          phase_breakdown?: NonNullable<Json>
           phase_context_mode?: string
           position?: string | null
-          reference_calibrations?: Json
+          reference_calibrations?: NonNullable<Json>
           reference_fallback_behavior?: string
-          score_bands?: Json
+          score_bands?: NonNullable<Json>
           scoring_renormalize_on_skip?: boolean
           scoring_rules?: string
           segmentation_method?: string
@@ -241,25 +247,25 @@ export type Database = {
           updated_at?: string
         }
         Update: {
-          badges?: Json
+          badges?: NonNullable<Json>
           camera_guidelines?: string
           clip_duration_max?: number
           clip_duration_min?: number
           coaching_cues_migration_status?: string
           coaching_model?: string | null
           coaching_provider?: string | null
-          common_errors?: Json
+          common_errors?: NonNullable<Json>
           confidence_handling?: string
           created_at?: string
           det_frequency_defender?: number
           det_frequency_multiple?: number
           det_frequency_solo?: number
-          elite_videos?: Json
-          form_checkpoints?: Json
+          elite_videos?: NonNullable<Json>
+          form_checkpoints?: NonNullable<Json>
           icon_url?: string | null
           id?: string
-          key_metrics?: Json
-          knowledge_base?: Json
+          key_metrics?: NonNullable<Json>
+          knowledge_base?: NonNullable<Json>
           llm_max_words?: number
           llm_prompt_template?: string
           llm_system_instructions?: string
@@ -267,12 +273,12 @@ export type Database = {
           name?: string
           node_version?: number
           overview?: string
-          phase_breakdown?: Json
+          phase_breakdown?: NonNullable<Json>
           phase_context_mode?: string
           position?: string | null
-          reference_calibrations?: Json
+          reference_calibrations?: NonNullable<Json>
           reference_fallback_behavior?: string
-          score_bands?: Json
+          score_bands?: NonNullable<Json>
           scoring_renormalize_on_skip?: boolean
           scoring_rules?: string
           segmentation_method?: string
@@ -295,6 +301,7 @@ export type Database = {
           slice: string | null
           source_column: string
         }
+        ComputedFields: never
         Insert: {
           audit_pattern?: string | null
           audit_reason?: string | null
@@ -328,35 +335,36 @@ export type Database = {
           aggregate_score: number | null
           analyzed_at: string
           athlete_id: string | null
-          confidence_flags: Json
+          confidence_flags: NonNullable<Json>
           created_at: string
-          detected_errors: Json
+          detected_errors: NonNullable<Json>
           feedback: string
           id: string
-          metric_results: Json
+          metric_results: NonNullable<Json>
           node_id: string
           node_version: number
           overall_score: number | null
-          phase_scores: Json
-          result_data: Json
+          phase_scores: NonNullable<Json>
+          result_data: NonNullable<Json>
           upload_id: string | null
           video_description: string
         }
+        ComputedFields: never
         Insert: {
           aggregate_score?: number | null
           analyzed_at?: string
           athlete_id?: string | null
-          confidence_flags?: Json
+          confidence_flags?: NonNullable<Json>
           created_at?: string
-          detected_errors?: Json
+          detected_errors?: NonNullable<Json>
           feedback?: string
           id?: string
-          metric_results?: Json
+          metric_results?: NonNullable<Json>
           node_id: string
           node_version?: number
           overall_score?: number | null
-          phase_scores?: Json
-          result_data?: Json
+          phase_scores?: NonNullable<Json>
+          result_data?: NonNullable<Json>
           upload_id?: string | null
           video_description?: string
         }
@@ -364,17 +372,17 @@ export type Database = {
           aggregate_score?: number | null
           analyzed_at?: string
           athlete_id?: string | null
-          confidence_flags?: Json
+          confidence_flags?: NonNullable<Json>
           created_at?: string
-          detected_errors?: Json
+          detected_errors?: NonNullable<Json>
           feedback?: string
           id?: string
-          metric_results?: Json
+          metric_results?: NonNullable<Json>
           node_id?: string
           node_version?: number
           overall_score?: number | null
-          phase_scores?: Json
-          result_data?: Json
+          phase_scores?: NonNullable<Json>
+          result_data?: NonNullable<Json>
           upload_id?: string | null
           video_description?: string
         }
@@ -397,7 +405,7 @@ export type Database = {
       }
       athlete_uploads: {
         Row: {
-          analysis_context: Json
+          analysis_context: NonNullable<Json>
           athlete_id: string
           camera_angle: string | null
           created_at: string | null
@@ -411,8 +419,9 @@ export type Database = {
           status: string | null
           video_url: string | null
         }
+        ComputedFields: never
         Insert: {
-          analysis_context?: Json
+          analysis_context?: NonNullable<Json>
           athlete_id: string
           camera_angle?: string | null
           created_at?: string | null
@@ -427,7 +436,7 @@ export type Database = {
           video_url?: string | null
         }
         Update: {
-          analysis_context?: Json
+          analysis_context?: NonNullable<Json>
           athlete_id?: string
           camera_angle?: string | null
           created_at?: string | null
@@ -486,6 +495,7 @@ export type Database = {
           yard_line_notes: string
           yard_lines_visible: boolean
         }
+        ComputedFields: never
         Insert: {
           archived?: boolean
           athlete_height?: number | null
@@ -503,7 +513,7 @@ export type Database = {
           depth_metric_key?: string | null
           duration_seconds?: number | null
           expected_calibration_source?: string
-          expected_route_depth_yards?: number | null
+          expected_route_depth_yards?: never
           file_size_bytes?: number | null
           fps?: number | null
           hand_timed_splits?: string
@@ -537,7 +547,7 @@ export type Database = {
           depth_metric_key?: string | null
           duration_seconds?: number | null
           expected_calibration_source?: string
-          expected_route_depth_yards?: number | null
+          expected_route_depth_yards?: never
           file_size_bytes?: number | null
           fps?: number | null
           hand_timed_splits?: string
@@ -571,6 +581,7 @@ export type Database = {
           provider: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           id?: boolean
           model: string
@@ -594,6 +605,7 @@ export type Database = {
           notes: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           completed?: boolean
           completed_at?: string | null
@@ -653,6 +665,7 @@ export type Database = {
           status: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           backed_up_at?: string | null
           badges?: Json | null
@@ -776,6 +789,255 @@ export type Database = {
           status: string | null
           updated_at: string | null
         }
+        ComputedFields: never
+        Insert: {
+          backed_up_at?: string | null
+          badges?: Json | null
+          camera_guidelines?: string | null
+          clip_duration_max?: number | null
+          clip_duration_min?: number | null
+          coaching_cues_migration_status?: string | null
+          coaching_model?: string | null
+          coaching_provider?: string | null
+          common_errors?: Json | null
+          confidence_handling?: string | null
+          created_at?: string | null
+          det_frequency_defender?: number | null
+          det_frequency_multiple?: number | null
+          det_frequency_solo?: number | null
+          elite_videos?: Json | null
+          form_checkpoints?: Json | null
+          icon_url?: string | null
+          id?: string | null
+          key_metrics?: Json | null
+          knowledge_base?: Json | null
+          llm_max_words?: number | null
+          llm_prompt_template?: string | null
+          llm_system_instructions?: string | null
+          min_metrics_threshold?: number | null
+          name?: string | null
+          node_version?: number | null
+          overview?: string | null
+          phase_breakdown?: Json | null
+          phase_context_mode?: string | null
+          position?: string | null
+          reference_calibrations?: Json | null
+          reference_fallback_behavior?: string | null
+          score_bands?: Json | null
+          scoring_renormalize_on_skip?: boolean | null
+          scoring_rules?: string | null
+          segmentation_method?: string | null
+          status?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          backed_up_at?: string | null
+          badges?: Json | null
+          camera_guidelines?: string | null
+          clip_duration_max?: number | null
+          clip_duration_min?: number | null
+          coaching_cues_migration_status?: string | null
+          coaching_model?: string | null
+          coaching_provider?: string | null
+          common_errors?: Json | null
+          confidence_handling?: string | null
+          created_at?: string | null
+          det_frequency_defender?: number | null
+          det_frequency_multiple?: number | null
+          det_frequency_solo?: number | null
+          elite_videos?: Json | null
+          form_checkpoints?: Json | null
+          icon_url?: string | null
+          id?: string | null
+          key_metrics?: Json | null
+          knowledge_base?: Json | null
+          llm_max_words?: number | null
+          llm_prompt_template?: string | null
+          llm_system_instructions?: string | null
+          min_metrics_threshold?: number | null
+          name?: string | null
+          node_version?: number | null
+          overview?: string | null
+          phase_breakdown?: Json | null
+          phase_context_mode?: string | null
+          position?: string | null
+          reference_calibrations?: Json | null
+          reference_fallback_behavior?: string | null
+          score_bands?: Json | null
+          scoring_renormalize_on_skip?: boolean | null
+          scoring_rules?: string | null
+          segmentation_method?: string | null
+          status?: string | null
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
+      zz_node_backup_20261202: {
+        Row: {
+          backed_up_at: string | null
+          badges: Json | null
+          camera_guidelines: string | null
+          clip_duration_max: number | null
+          clip_duration_min: number | null
+          coaching_cues_migration_status: string | null
+          coaching_model: string | null
+          coaching_provider: string | null
+          common_errors: Json | null
+          confidence_handling: string | null
+          created_at: string | null
+          det_frequency_defender: number | null
+          det_frequency_multiple: number | null
+          det_frequency_solo: number | null
+          elite_videos: Json | null
+          form_checkpoints: Json | null
+          icon_url: string | null
+          id: string | null
+          key_metrics: Json | null
+          knowledge_base: Json | null
+          llm_max_words: number | null
+          llm_prompt_template: string | null
+          llm_system_instructions: string | null
+          min_metrics_threshold: number | null
+          name: string | null
+          node_version: number | null
+          overview: string | null
+          phase_breakdown: Json | null
+          phase_context_mode: string | null
+          position: string | null
+          reference_calibrations: Json | null
+          reference_fallback_behavior: string | null
+          score_bands: Json | null
+          scoring_renormalize_on_skip: boolean | null
+          scoring_rules: string | null
+          segmentation_method: string | null
+          status: string | null
+          updated_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          backed_up_at?: string | null
+          badges?: Json | null
+          camera_guidelines?: string | null
+          clip_duration_max?: number | null
+          clip_duration_min?: number | null
+          coaching_cues_migration_status?: string | null
+          coaching_model?: string | null
+          coaching_provider?: string | null
+          common_errors?: Json | null
+          confidence_handling?: string | null
+          created_at?: string | null
+          det_frequency_defender?: number | null
+          det_frequency_multiple?: number | null
+          det_frequency_solo?: number | null
+          elite_videos?: Json | null
+          form_checkpoints?: Json | null
+          icon_url?: string | null
+          id?: string | null
+          key_metrics?: Json | null
+          knowledge_base?: Json | null
+          llm_max_words?: number | null
+          llm_prompt_template?: string | null
+          llm_system_instructions?: string | null
+          min_metrics_threshold?: number | null
+          name?: string | null
+          node_version?: number | null
+          overview?: string | null
+          phase_breakdown?: Json | null
+          phase_context_mode?: string | null
+          position?: string | null
+          reference_calibrations?: Json | null
+          reference_fallback_behavior?: string | null
+          score_bands?: Json | null
+          scoring_renormalize_on_skip?: boolean | null
+          scoring_rules?: string | null
+          segmentation_method?: string | null
+          status?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          backed_up_at?: string | null
+          badges?: Json | null
+          camera_guidelines?: string | null
+          clip_duration_max?: number | null
+          clip_duration_min?: number | null
+          coaching_cues_migration_status?: string | null
+          coaching_model?: string | null
+          coaching_provider?: string | null
+          common_errors?: Json | null
+          confidence_handling?: string | null
+          created_at?: string | null
+          det_frequency_defender?: number | null
+          det_frequency_multiple?: number | null
+          det_frequency_solo?: number | null
+          elite_videos?: Json | null
+          form_checkpoints?: Json | null
+          icon_url?: string | null
+          id?: string | null
+          key_metrics?: Json | null
+          knowledge_base?: Json | null
+          llm_max_words?: number | null
+          llm_prompt_template?: string | null
+          llm_system_instructions?: string | null
+          min_metrics_threshold?: number | null
+          name?: string | null
+          node_version?: number | null
+          overview?: string | null
+          phase_breakdown?: Json | null
+          phase_context_mode?: string | null
+          position?: string | null
+          reference_calibrations?: Json | null
+          reference_fallback_behavior?: string | null
+          score_bands?: Json | null
+          scoring_renormalize_on_skip?: boolean | null
+          scoring_rules?: string | null
+          segmentation_method?: string | null
+          status?: string | null
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
+      zz_node_backup_20261203: {
+        Row: {
+          backed_up_at: string | null
+          badges: Json | null
+          camera_guidelines: string | null
+          clip_duration_max: number | null
+          clip_duration_min: number | null
+          coaching_cues_migration_status: string | null
+          coaching_model: string | null
+          coaching_provider: string | null
+          common_errors: Json | null
+          confidence_handling: string | null
+          created_at: string | null
+          det_frequency_defender: number | null
+          det_frequency_multiple: number | null
+          det_frequency_solo: number | null
+          elite_videos: Json | null
+          form_checkpoints: Json | null
+          icon_url: string | null
+          id: string | null
+          key_metrics: Json | null
+          knowledge_base: Json | null
+          llm_max_words: number | null
+          llm_prompt_template: string | null
+          llm_system_instructions: string | null
+          min_metrics_threshold: number | null
+          name: string | null
+          node_version: number | null
+          overview: string | null
+          phase_breakdown: Json | null
+          phase_context_mode: string | null
+          position: string | null
+          reference_calibrations: Json | null
+          reference_fallback_behavior: string | null
+          score_bands: Json | null
+          scoring_renormalize_on_skip: boolean | null
+          scoring_rules: string | null
+          segmentation_method: string | null
+          status: string | null
+          updated_at: string | null
+        }
+        ComputedFields: never
         Insert: {
           backed_up_at?: string | null
           badges?: Json | null
@@ -863,7 +1125,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      pipeline_health_introspect: { Args: never; Returns: Json }
+      pipeline_health_introspect: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
     }
     Enums: {
       [_ in never]: never
