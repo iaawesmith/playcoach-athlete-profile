@@ -362,7 +362,8 @@ export interface AnalysisLogData {
   };
   metrics?: MetricLogEntry[];
   aggregate?: {
-    mastery_score: number;
+    mastery_score: number | null;
+    result_status?: "gradable" | "not_gradable";
     confidence_adjusted: boolean;
     metrics_skipped: number;
     metrics_total: number;
@@ -383,6 +384,10 @@ export interface AnalysisLogData {
     flagged_count: number;
     skipped_count: number;
     skipped_percent: number;
+    active_weight?: number;
+    scored_weight?: number;
+    scored_weight_percent?: number;
+    result_status?: "gradable" | "not_gradable";
   };
   error_detection?: ErrorDetectionEntry[];
   claude_api?: {
@@ -503,6 +508,7 @@ export interface PipelineAnalysisResult {
   resultId: string | null;
   uploadStatus: PipelineUploadStatus;
   aggregateScore: number | null;
+  resultStatus?: "gradable" | "not_gradable";
   phaseScores: Record<string, number>;
   phaseBreakdown: PipelinePhaseScore[];
   metricResults: PipelineMetricResult[];
@@ -572,6 +578,7 @@ export interface AdminHistoryRecord {
   videoUrl: string | null;
   videoIdentifier: string;
   aggregateScore: number | null;
+  resultStatus?: "gradable" | "not_gradable";
   phaseScores: Record<string, number>;
   phaseBreakdown: PipelinePhaseScore[];
   metricResults: PipelineMetricResult[];

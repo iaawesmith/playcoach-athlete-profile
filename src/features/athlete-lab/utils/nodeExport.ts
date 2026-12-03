@@ -180,13 +180,7 @@ function generateMetrics(node: TrainingNode): string {
 }
 
 function generateScoring(node: TrainingNode): string {
-  const renorm = node.scoring_renormalize_on_skip ?? true;
-  const catchWeight = node.key_metrics.filter(m => m.requires_catch).reduce((s, m) => s + m.weight, 0);
-  let renormLine = `Renormalize on Skip: ${renorm ? "Yes" : "No"}`;
-  if (!renorm) {
-    renormLine += `\nMax score when catch excluded: ${100 - catchWeight}%`;
-  }
-  return `## Scoring\n\nLow Confidence Handling: ${node.confidence_handling ?? "skip"}\nMax skipped metrics %: ${node.min_metrics_threshold ?? 50}%\n${renormLine}`;
+  return `## Scoring\n\nLow Confidence Handling: ${node.confidence_handling ?? "skip"}\nMinimum scored weight %: ${node.min_metrics_threshold ?? 50}%\nRenormalize on Skip: No (full active weight retained)`;
 }
 
 function generateErrors(node: TrainingNode): string {

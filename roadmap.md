@@ -1,5 +1,9 @@
 # Roadmap
 
+## Measurement quality gate (Dec 3)
+- [ ] Gate clip-unreliable keypoints and missing plant contact; weight-based coverage, null/not-gradable result and re-film feedback.
+- [ ] Verify tests and deployed real analysis; leave targets, weights, configurations and pose service unchanged.
+
 ## Following auto-zoom (Nov 18)
 - [x] Replace path-union static zoom with 12-frame box segments, symmetric 5-frame crop smoothing, 6x cap / 25% target, confidence backoff and per-frame original-coordinate mapping; 30 model-free service tests and 204 app tests pass.
 - [x] Show crop mode, measured effective fill, zoom factor and reliable percentage in Analysis Log/export from stored service diagnostics; no analyzer math changes.

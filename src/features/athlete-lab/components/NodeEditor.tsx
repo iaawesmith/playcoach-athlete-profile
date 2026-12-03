@@ -892,8 +892,6 @@ export function NodeEditor({ node, onUpdated }: NodeEditorProps) {
                   onConfidenceHandlingChange={(v) => updateWithCriticalTrack("confidence_handling", v)}
                   minMetricsThreshold={draft.min_metrics_threshold ?? 50}
                   onMinMetricsThresholdChange={(v) => updateWithCriticalTrack("min_metrics_threshold", v)}
-                  renormalizeOnSkip={draft.scoring_renormalize_on_skip ?? true}
-                  onRenormalizeOnSkipChange={(v) => updateWithCriticalTrack("scoring_renormalize_on_skip", v)}
                 />
               </div>
             </div>
@@ -1893,11 +1891,9 @@ interface ScoringEditorProps {
   onConfidenceHandlingChange: (v: ConfidenceHandling) => void;
   minMetricsThreshold: number;
   onMinMetricsThresholdChange: (v: number) => void;
-  renormalizeOnSkip: boolean;
-  onRenormalizeOnSkipChange: (v: boolean) => void;
 }
 
-function ScoringEditor({ metrics, confidenceHandling, onConfidenceHandlingChange, minMetricsThreshold, onMinMetricsThresholdChange, renormalizeOnSkip, onRenormalizeOnSkipChange }: ScoringEditorProps) {
+function ScoringEditor({ metrics, confidenceHandling, onConfidenceHandlingChange, minMetricsThreshold, onMinMetricsThresholdChange }: ScoringEditorProps) {
   const [simValues, setSimValues] = useState<Record<string, number>>({});
 
   // Active-only — inactive metrics are preserved but excluded from scoring
@@ -1920,12 +1916,11 @@ function ScoringEditor({ metrics, confidenceHandling, onConfidenceHandlingChange
     return "#ef4444";
   };
 
-  const rejectedCount = Math.floor(activeMetrics.length * minMetricsThreshold / 100) + 1;
 
   const CONFIDENCE_OPTIONS: { value: ConfidenceHandling; label: string; recommended?: boolean; description: string }[] = [
-    { value: "skip", label: "SKIP", recommended: true, description: "Exclude low-confidence metrics from the aggregate score and redistribute their weight proportionally across remaining metrics. Produces the most accurate score from available data." },
-    { value: "penalize", label: "PENALIZE", description: "Score low-confidence metrics at 0. More punishing — use when filming conditions are controlled and low confidence indicates athlete error." },
-    { value: "flag_only", label: "FLAG ONLY", description: "Score normally but mark the metric as low confidence in athlete results. Use for informational nodes where score accuracy is less critical." },
+    { value: "skip", label: "SKIP", recommended: true, description: "Exclude low-confidence metrics from scoring. Their weight remains unmeasured and is not redistributed." },
+    { value: "penalize", label: "PENALIZE", description: "Preserves the legacy penalty setting. Unreliable measurements do not count as successfully scored weight." },
+    { value: "flag_only", label: "FLAG ONLY", description: "Mark low-confidence metrics without scoring them. They do not count as successfully scored weight." },
   ];
 
   return (
@@ -2046,71 +2041,30 @@ function ScoringEditor({ metrics, confidenceHandling, onConfidenceHandlingChange
         </div>
       </div>
 
-      {/* ── SECTION 2: Max skipped metrics % ── */}
+      {/* ── SECTION 2: Minimum scored weight % ── */}
       <div className={CARD_CLASS + " space-y-4"}>
         <div className="flex items-center gap-1.5">
           <h4 className={`${LABEL_CLASS} flex items-center gap-2`}>
             <span className="material-symbols-outlined text-primary-container" style={{ fontSize: 16 }}>block</span>
-            Max skipped metrics %
+            Minimum scored weight %
           </h4>
-          <SectionTooltip tip="If more than this percentage of metrics are skipped (including low-confidence metrics when handling is Skip), the entire analysis is rejected and the athlete is asked to refilm. Prevents meaningless Mastery Scores from poor footage." />
+          <SectionTooltip tip="The successfully scored metrics must cover at least this percentage of active route weight. Otherwise the result is not gradable and the athlete is asked to re-film." />
         </div>
 
         <div className="flex items-center gap-3">
-          <span className="text-on-surface-variant text-xs whitespace-nowrap">Reject analysis if more than</span>
+          <span className="text-on-surface-variant text-xs whitespace-nowrap">Require at least</span>
           <input
             type="number"
             min={0}
             max={100}
             className={`${INPUT_CLASS} w-20 text-center font-bold`}
-            aria-label="Max skipped metrics %"
+            aria-label="Minimum scored weight %"
             value={minMetricsThreshold}
             onChange={(e) => onMinMetricsThresholdChange(Math.max(0, Math.min(100, Number(e.target.value) || 0)))}
           />
-          <span className="text-on-surface-variant text-xs whitespace-nowrap">% of metrics are skipped</span>
+          <span className="text-on-surface-variant text-xs whitespace-nowrap">% of active weight scored</span>
         </div>
 
-        {metrics.length > 0 && (
-          <p className="text-on-surface-variant/70 text-xs leading-relaxed">
-            With <span className="text-on-surface font-semibold">{activeMetrics.length}</span> active metrics configured, {rejectedCount <= activeMetrics.length ? <>analysis is rejected if <span className="text-on-surface font-semibold">{rejectedCount}</span> or more metrics are skipped.</> : <>skipping alone does not exceed this limit.</>}
-          </p>
-        )}
-      </div>
-
-      {/* ── SECTION 2.5: Renormalize Weights on Skip ── */}
-      <div className={CARD_CLASS + " space-y-4"}>
-        <div className="flex items-center gap-1.5">
-          <h4 className={`${LABEL_CLASS} flex items-center gap-2`}>
-            <span className="material-symbols-outlined text-primary-container" style={{ fontSize: 16 }}>tune</span>
-            Renormalize Weights on Skip
-          </h4>
-          <SectionTooltip tip="When metrics are excluded from analysis (e.g. Catch Efficiency and YAC Burst when athlete reports no catch), this setting controls how the aggregate Mastery Score is calculated.\n\nON: Excluded metric weights are redistributed proportionally to remaining metrics. Score always totals out of 100.\n\nOFF: Aggregate score is capped at the total weight of included metrics. e.g. if 25% weight is excluded, maximum score is 75." />
-        </div>
-
-        <button
-          type="button"
-          onClick={() => onRenormalizeOnSkipChange(!renormalizeOnSkip)}
-          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors ${renormalizeOnSkip ? "bg-primary-container" : "bg-outline-variant/40"}`}
-        >
-          <span className={`pointer-events-none block h-5 w-5 rounded-full bg-surface shadow-lg ring-0 transition-transform ${renormalizeOnSkip ? "translate-x-5" : "translate-x-0"}`} />
-        </button>
-
-        {renormalizeOnSkip ? (
-          <p className="text-on-surface-variant/70 text-xs leading-relaxed">
-            Score always out of 100 — excluded metric weights redistributed proportionally
-          </p>
-        ) : (
-          (() => {
-            const catchWeight = activeMetrics.filter(m => m.requires_catch).reduce((s, m) => s + m.weight, 0);
-            const cappedAt = 100 - catchWeight;
-            return (
-              <p className="text-amber-400 text-xs leading-relaxed flex items-center gap-1.5">
-                <span className="material-symbols-outlined shrink-0" style={{ fontSize: 14 }}>warning</span>
-                Score capped at {cappedAt}% when catch metrics excluded — athletes cannot achieve 100 on incomplete reps
-              </p>
-            );
-          })()
-        )}
       </div>
 
       {/* Scoring Preview Simulator */}

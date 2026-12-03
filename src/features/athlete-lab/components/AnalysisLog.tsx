@@ -53,7 +53,7 @@ function deriveSectionStatus(section: string, logData: AnalysisLogData): LogStat
       // scoring config was read correctly — absence is a signal, not silent
       // success. Force WARN so admins notice.
       if (!sc) return "WARN";
-      if (sc.skipped_percent > sc.min_metrics_threshold) return "ERROR";
+      if (sc.result_status === "not_gradable" || (sc.scored_weight_percent !== undefined && sc.scored_weight_percent < sc.min_metrics_threshold)) return "ERROR";
       if (sc.flagged_count > 0 || sc.skipped_count > 0) return "WARN";
       return "PASS";
     }
@@ -148,7 +148,7 @@ function generateLogMarkdown(logData: AnalysisLogData, nodeName: string, metricR
   md += `## Scoring Configuration\n\n`;
   const sc = logData.scoring_config;
   if (sc) {
-    md += `Confidence handling: ${sc.confidence_handling}\nRenormalize on skip: ${sc.renormalize_on_skip ? "Yes" : "No"}\nMax skipped metrics %: ${sc.min_metrics_threshold}%\nSkipped vs threshold: ${sc.skipped_percent}% / ${sc.min_metrics_threshold}%\nMetric outcomes: ${sc.scored_count} scored · ${sc.flagged_count} flagged · ${sc.skipped_count} skipped of ${sc.total_metrics}\n\n---\n\n`;
+    md += `Confidence handling: ${sc.confidence_handling}\nRenormalize on skip: ${sc.renormalize_on_skip ? "Yes" : "No"}\nMinimum scored weight %: ${sc.min_metrics_threshold}%\nScored weight vs minimum: ${sc.scored_weight_percent ?? "Not recorded"}% / ${sc.min_metrics_threshold}%\nMetric outcomes: ${sc.scored_count} scored · ${sc.flagged_count} flagged · ${sc.skipped_count} skipped of ${sc.total_metrics}\n\n---\n\n`;
   } else {
     md += `⚠️ scoring_config missing from log_data — admin observability gap.\n\n---\n\n`;
   }
@@ -370,20 +370,20 @@ export function AnalysisLog({ logData: storedLog, nodeName, nodeMetrics, metricR
                     <div className={`${MONO} text-on-surface`}>{logData.scoring_config.renormalize_on_skip ? "Yes" : "No"}</div>
                   </div>
                   <div className="rounded-lg bg-surface-container-high px-3 py-2">
-                    <div className="text-on-surface-variant text-[10px] font-semibold uppercase tracking-widest mb-1">Max skipped metrics %</div>
+                    <div className="text-on-surface-variant text-[10px] font-semibold uppercase tracking-widest mb-1">Minimum scored weight %</div>
                     <div className={`${MONO} text-on-surface`}>{logData.scoring_config.min_metrics_threshold}%</div>
                   </div>
                   <div className="rounded-lg bg-surface-container-high px-3 py-2">
-                    <div className="text-on-surface-variant text-[10px] font-semibold uppercase tracking-widest mb-1">Skipped vs threshold</div>
+                    <div className="text-on-surface-variant text-[10px] font-semibold uppercase tracking-widest mb-1">Scored weight vs minimum</div>
                     <div
                       className={`${MONO}`}
                       style={{
-                        color: logData.scoring_config.skipped_percent > logData.scoring_config.min_metrics_threshold
+                        color: (logData.scoring_config.scored_weight_percent ?? 100) < logData.scoring_config.min_metrics_threshold
                           ? STATUS_COLORS.ERROR
                           : "inherit",
                       }}
                     >
-                      {logData.scoring_config.skipped_percent}% / {logData.scoring_config.min_metrics_threshold}%
+                      {logData.scoring_config.scored_weight_percent ?? "Not recorded"}% / {logData.scoring_config.min_metrics_threshold}%
                     </div>
                   </div>
                 </div>

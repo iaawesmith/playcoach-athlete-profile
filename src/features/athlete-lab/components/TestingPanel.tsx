@@ -1055,7 +1055,7 @@ export function TestingPanel({ node }: TestingPanelProps) {
               <div className="flex-1">
                 <div className="text-xl font-black uppercase tracking-tight text-on-surface">Production Analysis Score</div>
                 <div className="mt-2 flex flex-wrap items-center gap-4 text-xs text-on-surface-variant">
-                  <span>Status: <span className="font-bold text-on-surface">{result.uploadStatus}</span></span>
+                  <span>Status: <span className="font-bold text-on-surface">{result.resultStatus === "not_gradable" ? "NOT GRADABLE" : result.uploadStatus}</span></span>
                   {result.analyzedAt && <span>Analyzed: <span className="font-bold text-on-surface">{new Date(result.analyzedAt).toLocaleString()}</span></span>}
                   {result.resultId && <span>Result ID: <span className="font-mono text-on-surface">{result.resultId}</span></span>}
                 </div>

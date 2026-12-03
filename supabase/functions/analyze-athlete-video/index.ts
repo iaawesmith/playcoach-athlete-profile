@@ -47,7 +47,6 @@ import {
 } from './calibration.ts'
 import {
   DEFAULT_MIN_PASS_RATIO,
-  buildLowQualityFeedback,
   checkPlausibility,
   evaluateErrorRules,
   median,
@@ -60,6 +59,7 @@ import { computeSpeedRetention } from './speedRetention.ts'
 import { ANALYZER_BUILD } from './build.ts'
 import { groundTruthFromRun, type GroundTruthDistance } from './groundTruth.ts'
 import { noScaleSkip } from './scaleGate.ts'
+import { measurementFailure, gateStoredMeasurements, measurementCoverage, notGradableFeedback } from './measurementQuality.ts'
 
 const supabase = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -454,7 +454,8 @@ type PipelineLogData = {
     skip_reason?: string
   }>
   aggregate?: {
-    mastery_score: number
+    mastery_score: number | null
+    result_status?: 'gradable' | 'not_gradable'
     confidence_adjusted: boolean
     metrics_skipped: number
     metrics_total: number
@@ -468,6 +469,10 @@ type PipelineLogData = {
     flagged_count: number
     skipped_count: number
     skipped_percent: number
+    active_weight: number
+    scored_weight: number
+    scored_weight_percent: number
+    result_status: 'gradable' | 'not_gradable'
   }
   error_detection?: Array<{
     name: string
@@ -791,6 +796,8 @@ async function buildRunDiagnostics(input: {
     aggregate: {
       aggregate_score: scoreResult?.aggregate_score ?? null,
       phase_scores: scoreResult?.phase_scores ?? {},
+      result_status: scoreResult?.result_status ?? null,
+      failed_metrics: scoreResult?.failed_metrics ?? [],
       rejected: scoreResult?.rejected ?? false,
       rejected_reason: scoreResult?.reason ?? null,
       scoring_config_applied: scoreResult?.scoring_config_applied ?? null,
@@ -1296,7 +1303,8 @@ Deno.serve(async (req) => {
     )
     logData.metrics = buildMetricLogEntries(metricResults, phaseWindows, nodeConfig.phase_breakdown)
     logData.aggregate = {
-      mastery_score: typeof scoreResult.aggregate_score === 'number' ? scoreResult.aggregate_score : 0,
+      mastery_score: scoreResult.aggregate_score,
+      result_status: scoreResult.result_status,
       confidence_adjusted: metricResults.some((metric) => metric.status === 'flagged'),
       metrics_skipped: metricResults.filter((metric) => metric.status !== 'scored').length,
       metrics_total: metricResults.length,
@@ -1327,15 +1335,11 @@ Deno.serve(async (req) => {
     let feedback = 'Pose confidence was too low to generate coaching feedback. Please try a clearer video — stand 10–15 yards away, film perpendicular to your route, and make sure your full body stays in frame.'
     let llmDiagnostics: LlmDiagnostics
     if (scoreResult.rejected) {
-      const phaseNames = new Map(parsePhaseBreakdown(nodeConfig.phase_breakdown).map((p) => [p.id, p.name]))
-      const affected = metricResults
-        .filter((m: any) => m.status !== 'scored')
-        .map((m: any) => phaseNames.get(m.keypoint_mapping?.phase_id) ?? '')
-      feedback = buildLowQualityFeedback(affected)
+      feedback = notGradableFeedback(scoreResult.failed_metrics)
       logData.claude_api = {
         model: 'not called',
         status: 'SKIPPED',
-        skipped_reason: 'low_quality_clip',
+        skipped_reason: 'not_gradable',
         target_words: TARGET_FEEDBACK_WORDS.max,
       }
       llmDiagnostics = {
@@ -1343,10 +1347,10 @@ Deno.serve(async (req) => {
         status: 'SKIPPED',
         system_instructions: typeof nodeConfig.llm_system_instructions === 'string' ? nodeConfig.llm_system_instructions : null,
         prompt: null,
-        response: null,
+        response: feedback,
         input_tokens: null,
         output_tokens: null,
-        skipped_reason: 'low_quality_clip',
+        skipped_reason: 'not_gradable',
       }
       logInfo('claude_skipped_low_quality_clip', { uploadId, reason: scoreResult.reason })
     } else if (!poseQualityAudit.usableData) {
@@ -2703,6 +2707,7 @@ async function calculateAllMetrics(
   anchoring?: { anchoredPhases: AnchoredPhase[]; catchEvent: RouteEvent | null } | null,
 ) {
   const results: any[] = []
+  const clipConfidence = summarizeKeypointConfidence(scores.map(frame => [frame?.[personIndex] ?? []]))
   const missingEventByPhase = new Map((anchoring?.anchoredPhases ?? []).filter((p) => p.missing_event).map((p) => [p.id, p.missing_event as string]))
   const phaseNameById = new Map(parsePhaseBreakdown(phaseBreakdown).map((p) => [p.id, p.name]))
   // Ball arrival for catch-anchored distance metrics (computed lazily per threshold).
@@ -2788,6 +2793,13 @@ async function calculateAllMetrics(
       temporalWindow: null,
       confidenceThreshold: mapping.confidence_threshold || 0.7,
     })
+
+    const clipFailure = measurementFailure(bilateralDecision.effectiveIndices, clipConfidence)
+    if (clipFailure) {
+      logWarn('metric_skipped', { ...metricContext, reason: clipFailure })
+      results.push({ ...metric, status: 'skipped', reason: clipFailure, score: null, detail: { bilateralDecision } })
+      continue
+    }
 
     // Check confidence
     const confidenceCheck = checkConfidence(
@@ -2955,6 +2967,16 @@ async function calculateAllMetrics(
           ...(metricValue.detail || {}),
           confidenceDiagnostics: confidenceCheck.diagnostics,
         },
+      })
+      continue
+    }
+
+    const measurementReason = measurementFailure(bilateralDecision.effectiveIndices, clipConfidence, metricValue.detail)
+    if (measurementReason) {
+      logWarn('metric_skipped', { ...metricContext, reason: measurementReason, detail: metricValue.detail })
+      results.push({
+        ...metric, value: metricValue.value, score: null, status: 'skipped', reason: measurementReason,
+        detail: { ...(metricValue.detail || {}), confidenceDiagnostics: confidenceCheck.diagnostics, bilateralDecision },
       })
       continue
     }
@@ -3835,72 +3857,41 @@ function calculateAggregateScore(
   nodeConfig: any,
   catchIncluded: boolean
 ) {
-  const scored = metricResults.filter(m => m.status === 'scored')
-  const skipped = metricResults.filter(m => m.status === 'skipped')
-  const flagged = metricResults.filter(m => m.status === 'flagged')
-
-  // A1: Read scoring config from node columns (correct source of truth) instead
-  // of from the legacy `scoring_rules` text blob, which has no parsed fields.
-  // Previously this silently fell back to defaults ('skip' / 50) regardless of
-  // what admins configured in the editor.
+  const active = metricResults.filter((metric: { active?: boolean }) => metric.active !== false)
+  const scored = active.filter((metric: { status?: string; score?: number | null }) => metric.status === 'scored' && typeof metric.score === 'number' && Number.isFinite(metric.score))
+  const skipped = active.filter((metric: { status?: string }) => metric.status === 'skipped')
+  const flagged = active.filter((metric: { status?: string }) => metric.status === 'flagged')
   const confidenceHandling = nodeConfig.confidence_handling || 'skip'
-  const renormalize = nodeConfig.scoring_renormalize_on_skip !== false
-  const totalMetrics = metricResults.length
   const minThreshold = nodeConfig.min_metrics_threshold ?? 50
-  const skippedCountForConfig = skipped.length + (confidenceHandling === 'skip' ? flagged.length : 0)
-  const skippedPercentForConfig = totalMetrics > 0
-    ? Number(((skippedCountForConfig / totalMetrics) * 100).toFixed(1))
-    : 0
-
-  // Snapshot of the scoring config actually applied to this run. Surfaced via
-  // logInfo (logs) AND returned to the caller so it can be persisted into
-  // log_data.scoring_config for the admin AnalysisLog.
+  const coverage = measurementCoverage(active, minThreshold)
   const scoring_config_applied = {
     confidence_handling: confidenceHandling as 'skip' | 'penalize' | 'flag_only',
     min_metrics_threshold: minThreshold,
-    renormalize_on_skip: renormalize,
-    total_metrics: totalMetrics,
+    renormalize_on_skip: false,
+    total_metrics: active.length,
     scored_count: scored.length,
     flagged_count: flagged.length,
     skipped_count: skipped.length,
-    skipped_percent: skippedPercentForConfig,
+    skipped_percent: Number((100 - coverage.scoredWeightPercent).toFixed(1)),
+    active_weight: coverage.activeWeight,
+    scored_weight: coverage.scoredWeight,
+    scored_weight_percent: coverage.scoredWeightPercent,
+    result_status: coverage.resultStatus,
   }
-
-  logInfo('scoring_config_applied', {
-    nodeId: nodeConfig.id,
-    nodeName: nodeConfig.name,
-    ...scoring_config_applied,
-  })
-
-  // Handle flagged metrics based on confidence_handling rule
-  const effectiveScored = [...scored]
-  for (const metric of flagged) {
-    if (confidenceHandling === 'penalize') {
-      effectiveScored.push({ ...metric, score: 0, status: 'scored' })
-    }
-    // 'skip' and 'flag': exclude from aggregate
-  }
-
-  if (effectiveScored.length === 0) {
-    return { aggregate_score: 0, phase_scores: {}, scoring_config_applied }
-  }
-
-  let totalWeight = effectiveScored.reduce((s, m) => s + m.weight, 0)
-  let weightedSum = effectiveScored.reduce((s, m) => s + (m.score * m.weight), 0)
-
-  if (skippedPercentForConfig > minThreshold) {
+  logInfo('scoring_config_applied', { nodeId: nodeConfig.id, nodeName: nodeConfig.name, ...scoring_config_applied })
+  if (coverage.resultStatus === 'not_gradable') {
     return {
       aggregate_score: null,
+      result_status: 'not_gradable' as const,
       rejected: true,
-      reason: `Too many skipped metrics: ${skippedPercentForConfig.toFixed(0)}% > ${minThreshold}%`,
+      reason: `Only ${coverage.scoredWeightPercent.toFixed(1)}% of active metric weight was measured; ${minThreshold}% required`,
+      failed_metrics: coverage.failedMetrics,
+      phase_scores: {},
       scoring_config_applied,
     }
   }
-
-  // Renormalize or cap
-  const aggregate_score = renormalize
-    ? weightedSum / totalWeight  // normalize to 100
-    : weightedSum / 100           // cap at included weight total
+  const effectiveScored = scored
+  const aggregate_score = coverage.aggregateScore
 
   // Phase scores
   const phase_scores: Record<string, number> = {}
@@ -3920,7 +3911,9 @@ function calculateAggregateScore(
     .map((p) => ({ id: p.id, name: p.name, status: 'not_measured' as const }))
 
   return {
-    aggregate_score: Math.round(aggregate_score),
+    aggregate_score,
+    result_status: coverage.resultStatus,
+    failed_metrics: coverage.failedMetrics,
     phase_scores,
     unmeasured_phases,
     skipped_metrics: skipped.map(m => m.name).join(', '),
@@ -4260,6 +4253,8 @@ async function writeResults(
       feedback,
       result_data: {
         ...(Object.keys(cloudRunMetadata).length > 0 ? cloudRunMetadata : {}),
+        result_status: scoreResult.result_status,
+        failed_metrics: scoreResult.failed_metrics,
         log_data: logData,
         calibration_audit: calibrationAudit,
         diagnostics,
@@ -4283,20 +4278,9 @@ function buildConfidenceFlags(metricResults: any[], keypointConfidence: unknown)
       flags.push({ metric: m.name, reason: 'implausible_value', raw_value: m.detail?.raw_value ?? null, plausible_range: m.detail?.plausible_range ?? null })
     }
   }
-  const unreliable = new Map<number, number>()
-  if (Array.isArray(keypointConfidence)) {
-    for (const entry of keypointConfidence as Array<Record<string, unknown>>) {
-      if (entry?.status === 'UNRELIABLE' && typeof entry.index === 'number') {
-        unreliable.set(entry.index, typeof entry.mean_confidence === 'number' ? entry.mean_confidence : 0)
-      }
-    }
-  }
   for (const m of metricResults) {
-    if (m.status !== 'scored') continue
-    const indices: number[] = m.detail?.bilateralDecision?.effectiveIndices ?? m.keypoint_mapping?.keypoint_indices ?? []
-    const hits = indices.filter(i => unreliable.has(i))
-    if (hits.length > 0) {
-      flags.push({ metric: m.name, reason: 'keypoint_warning', keypoints: hits, note: 'Keypoint UNRELIABLE at clip level but passed window check; metric still scored.' })
+    if (m.status === 'skipped' && m.reason === 'keypoint_unreliable_at_clip_level') {
+      flags.push({ metric: m.name, reason: m.reason })
     }
   }
   return flags
@@ -4440,12 +4424,12 @@ async function handleRescore(req: Request, payload: Record<string, unknown>): Pr
   // Metrics added to the node after this run are computed from the run's
   // stored keypoints, scores, per-frame scale and phase windows.
   const added = await computeAddedMetricsFromStored(String(result.id), nodeConfig, nodeMetrics, before)
-  const after = applyNodeScoring([...before.filter((b) => !added.some((a) => a.name === b.name)), ...added], nodeMetrics)
+  const after = gateStoredMeasurements(applyNodeScoring([...before.filter((b) => !added.some((a) => a.name === b.name)), ...added], nodeMetrics)
     .filter((m: any) => nodeMetrics.some((n) => n?.name === m.name && n?.active !== false))
     .map((m: any) => {
       const def = nodeMetrics.find((n) => n?.name === m.name)
       return typeof def?.weight === 'number' ? { ...m, weight: def.weight } : m
-    })
+    }), (result.result_data as Record<string, unknown> & { log_data?: { rtmlib?: { keypoint_confidence?: unknown } } })?.log_data?.rtmlib?.keypoint_confidence)
   const ctx = (upload.analysis_context ?? {}) as Record<string, unknown>
   const catchIncluded = ctx.catch_included !== false
   const agg = calculateAggregateScore(after, nodeConfig, catchIncluded) as any
@@ -4463,6 +4447,8 @@ async function handleRescore(req: Request, payload: Record<string, unknown>): Pr
     node_version: nodeConfig.node_version,
     aggregate_before: result.aggregate_score,
     aggregate_after: agg.aggregate_score,
+    result_status: agg.result_status,
+    failed_metrics: agg.failed_metrics,
     metrics: after.map((m: any) => ({
       name: m.name, value: m.value, target: m.elite_target, direction: m.target_direction ?? 'target',
       weight_before: before.find((b) => b.name === m.name)?.weight ?? null, weight_after: m.weight,
@@ -4552,15 +4538,15 @@ async function loadReplayInputs(resultId: string): Promise<any> {
   if (uErr || !upload) return { error: 'upload not found' }
   const nodeConfig = await fetchNodeConfig(upload.node_id)
   const context = (upload.analysis_context ?? {}) as Record<string, unknown>
-  const metricResults = applyNodeScoring(
+  const metricResults = gateStoredMeasurements(applyNodeScoring(
     Array.isArray(result.metric_results) ? result.metric_results : [],
     Array.isArray(nodeConfig.key_metrics) ? nodeConfig.key_metrics : [],
-  )
+  ), (result.result_data as Record<string, unknown> & { log_data?: { rtmlib?: { keypoint_confidence?: unknown } } })?.log_data?.rtmlib?.keypoint_confidence)
   const rescored = calculateAggregateScore(metricResults, nodeConfig, context.catch_included !== false) as any
   const detected = (Array.isArray(result.detected_errors) ? result.detected_errors : [])
     .map((e: unknown) => (typeof e === 'string' ? { name: e } : e))
     .filter((e: any) => e && typeof e.name === 'string' && e.triggered !== false)
-  const scoreResult = { aggregate_score: rescored.aggregate_score, phase_scores: rescored.phase_scores ?? result.phase_scores ?? {} }
+  const scoreResult = rescored
   const claude = (result.result_data as any)?.log_data?.claude_api ?? {}
   return { nodeConfig, scoreResult, metricResults, detected, upload, context, storedTokens: { input: claude.prompt_tokens, output: claude.response_tokens } }
 }
@@ -4667,6 +4653,14 @@ async function generateCheckedFeedback(
   context: any,
   modelOverride: CoachModel | null = null,
 ): Promise<ClaudeCallResult> {
+  if (scoreResult.result_status === 'not_gradable') {
+    const feedback = notGradableFeedback(scoreResult.failed_metrics ?? [])
+    return {
+      feedback,
+      log: { model: 'not called', status: 'SKIPPED', skipped_reason: 'not_gradable', target_words: TARGET_FEEDBACK_WORDS.max },
+      diagnostics: { model: 'not called', status: 'SKIPPED', system_instructions: null, prompt: null, response: feedback, input_tokens: null, output_tokens: null, skipped_reason: 'not_gradable' },
+    }
+  }
   const solo = normalizePeopleInVideo(context?.people_in_video) === 'solo'
   const coachModel = resolveCoachModel(nodeConfig, await loadWorkspaceCoachModel(), modelOverride)
   const firstName = context?.athlete_name

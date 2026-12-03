@@ -543,6 +543,7 @@ function normalizePipelineResult(value: unknown, uploadId: string, node: Trainin
     resultId,
     uploadStatus: "complete",
     aggregateScore: parseNumber(row.aggregate_score),
+    resultStatus: resultData.result_status === "not_gradable" ? "not_gradable" : resultData.result_status === "gradable" ? "gradable" : undefined,
     phaseScores,
     phaseBreakdown: mapPhaseBreakdown(phaseScores, node, parseMetricResults(row.metric_results, node.phase_breakdown, node.key_metrics)),
     metricResults: parseMetricResults(row.metric_results, node.phase_breakdown, node.key_metrics),
