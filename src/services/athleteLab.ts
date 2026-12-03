@@ -510,6 +510,7 @@ function normalizePipelineResult(value: unknown, uploadId: string, node: Trainin
   const resultData = parseRecord(row.result_data);
   const rawLogData = row.log_data ?? resultData.log_data;
   const diagnostics = parseRecord(resultData.diagnostics);
+  const resultStatus = row.result_status ?? resultData.result_status ?? parseRecord(diagnostics.aggregate).result_status;
   const service = parseRecord(diagnostics.service);
   const zoom = parseRecord(service.auto_zoom);
   const parsedLog = rawLogData && typeof rawLogData === "object" && !Array.isArray(rawLogData)
@@ -543,7 +544,7 @@ function normalizePipelineResult(value: unknown, uploadId: string, node: Trainin
     resultId,
     uploadStatus: "complete",
     aggregateScore: parseNumber(row.aggregate_score),
-    resultStatus: resultData.result_status === "not_gradable" ? "not_gradable" : resultData.result_status === "gradable" ? "gradable" : undefined,
+    resultStatus: resultStatus === "not_gradable" ? "not_gradable" : resultStatus === "gradable" ? "gradable" : undefined,
     phaseScores,
     phaseBreakdown: mapPhaseBreakdown(phaseScores, node, parseMetricResults(row.metric_results, node.phase_breakdown, node.key_metrics)),
     metricResults: parseMetricResults(row.metric_results, node.phase_breakdown, node.key_metrics),

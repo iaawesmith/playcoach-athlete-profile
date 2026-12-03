@@ -1,8 +1,8 @@
 # Roadmap
 
 ## Measurement quality gate (Dec 3)
-- [ ] Gate clip-unreliable keypoints and missing plant contact; weight-based coverage, null/not-gradable result and re-film feedback.
-- [ ] Verify tests and deployed real analysis; leave targets, weights, configurations and pose service unchanged.
+- [x] Gate clip-unreliable keypoints and missing plant contact; weight-based coverage, null/not-gradable result and re-film feedback, without partial renormalization.
+- [x] 215 tests pass; analyzer and result delivery deployed. In rerun and real library-to-Testing-Panel flow show null score / NOT GRADABLE and named re-film feedback. Targets, tolerances, weights, node records, plant detector and pose service unchanged; historical fingerprint not replaced.
 
 ## Following auto-zoom (Nov 18)
 - [x] Replace path-union static zoom with 12-frame box segments, symmetric 5-frame crop smoothing, 6x cap / 25% target, confidence backoff and per-frame original-coordinate mapping; 30 model-free service tests and 204 app tests pass.

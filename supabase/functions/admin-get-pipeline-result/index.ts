@@ -77,6 +77,9 @@ Deno.serve(async (req) => {
       id: row.id,
       upload_id: row.upload_id,
       aggregate_score: row.aggregate_score,
+      result_status: row.result_data && typeof row.result_data === "object" && !Array.isArray(row.result_data)
+        ? (row.result_data as Record<string, unknown>).result_status ?? null
+        : null,
       phase_scores: row.phase_scores,
       metric_results: row.metric_results,
       confidence_flags: row.confidence_flags,
@@ -87,6 +90,12 @@ Deno.serve(async (req) => {
         ? (row.result_data as Record<string, unknown>).log_data ?? null
         : null,
       result_data: {
+        result_status: row.result_data && typeof row.result_data === "object" && !Array.isArray(row.result_data)
+          ? (row.result_data as Record<string, unknown>).result_status ?? null
+          : null,
+        failed_metrics: row.result_data && typeof row.result_data === "object" && !Array.isArray(row.result_data)
+          ? (row.result_data as Record<string, unknown>).failed_metrics ?? []
+          : [],
         log_data: row.result_data && typeof row.result_data === "object" && !Array.isArray(row.result_data)
           ? (row.result_data as Record<string, unknown>).log_data ?? null
           : null,

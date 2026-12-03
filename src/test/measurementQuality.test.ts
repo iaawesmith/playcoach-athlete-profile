@@ -84,6 +84,7 @@ describe('measurement quality gates', () => {
 
   it('never renormalizes a passing partial route into a perfect score', () => {
     expect(measurementCoverage([metric('Release Speed', 60, 100), { ...metric('Break Angle', 40, 100), status: 'skipped', score: null }], 50)).toMatchObject({ aggregateScore: 60, resultStatus: 'gradable', scoredWeightPercent: 60 });
+    expect(measurementCoverage([metric('Release Speed', 50, 100), { ...metric('Break Angle', 50, 100), status: 'skipped', score: null }], 50)).toMatchObject({ aggregateScore: 50, resultStatus: 'gradable', scoredWeightPercent: 50 });
   });
 
   it('includes failed metrics in the active denominator, excludes inactive metrics, and rejects zero coverage', () => {
