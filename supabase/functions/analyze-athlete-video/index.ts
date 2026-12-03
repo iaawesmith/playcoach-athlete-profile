@@ -3087,23 +3087,40 @@ function calculateAngle(
 ): MetricValueResult {
   const midFrame = Math.floor(frames.length / 2)
   const plantContact = findPlantContactFrame(frames, scores, personIdx, indices, threshold)
-  let valid = plantContact
+  const plantContactRejected = plantContact !== null && plantContact.displacementPx > 5.0
+  const plantContactUsable = plantContact !== null && !plantContactRejected
+  let valid = plantContactUsable
     ? collectFramesAround(frames, scores, personIdx, indices, threshold, plantContact.frame)
     : []
-  let method: 'plant_contact' | 'median_mid_window_fallback' = 'plant_contact'
-  let plantContactFrame: number | null = plantContact ? plantContact.frame : null
-  let ankleDisplacementPx: number | null = plantContact ? plantContact.displacementPx : null
+  let method: 'plant_contact' | 'median_mid_window_fallback' | 'mid_window_plant_not_found' = plantContactUsable
+    ? 'plant_contact'
+    : plantContactRejected ? 'mid_window_plant_not_found' : 'median_mid_window_fallback'
+  const plantContactFrame: number | null = plantContact ? plantContact.frame : null
+  const ankleDisplacementPx: number | null = plantContact ? plantContact.displacementPx : null
+  let ankleDisplacementNormalized: number | null = null
+  if (plantContact) {
+    const person = frames[plantContact.frame]?.[personIdx]
+    const personScores = scores?.[plantContact.frame]?.[personIdx]
+    const leftHip = person?.[23]
+    const rightHip = person?.[24]
+    const effectiveThreshold = scores ? threshold : undefined
+    if (isValidScoredPoint(leftHip, personScores?.[23], effectiveThreshold) &&
+        isValidScoredPoint(rightHip, personScores?.[24], effectiveThreshold)) {
+      const hipWidthPx = Math.hypot(rightHip[0] - leftHip[0], rightHip[1] - leftHip[1])
+      if (hipWidthPx > 0) {
+        ankleDisplacementNormalized = Math.round((plantContact.displacementPx / hipWidthPx) * 10000) / 10000
+      }
+    }
+  }
 
   if (valid.length === 0) {
     if (!frames[midFrame]?.[personIdx]) {
-      return { value: null, reason: 'no_person_frames', detail: { midFrame, personIdx } }
+      return { value: null, reason: 'no_person_frames', detail: { midFrame, personIdx, method, plantContactFrame, ankleDisplacementPx, ankleDisplacementNormalized } }
     }
     valid = collectMidWindowFrames(frames, scores, personIdx, indices, threshold)
-    method = 'median_mid_window_fallback'
-    plantContactFrame = null
-    ankleDisplacementPx = null
+    if (plantContactUsable) method = 'median_mid_window_fallback'
     if (valid.length === 0) {
-      return { value: null, reason: 'insufficient_valid_frames', detail: { midFrame, indices } }
+      return { value: null, reason: 'insufficient_valid_frames', detail: { midFrame, indices, method, plantContactFrame, ankleDisplacementPx, ankleDisplacementNormalized } }
     }
   }
   const angles: number[] = []
@@ -3127,6 +3144,7 @@ function calculateAngle(
       method,
       plantContactFrame,
       ankleDisplacementPx,
+      ankleDisplacementNormalized,
     },
   }
 }
@@ -4257,6 +4275,9 @@ async function writeResults(
 function buildConfidenceFlags(metricResults: any[], keypointConfidence: unknown) {
   const flags: Array<Record<string, unknown>> = []
   for (const m of metricResults) {
+    if (m.detail?.method === 'mid_window_plant_not_found') {
+      flags.push({ metric: m.name, reason: 'plant_contact_not_detected' })
+    }
     if (m.status === 'flagged') flags.push({ metric: m.name, reason: m.reason || 'low_confidence' })
     if (m.status === 'skipped' && m.reason === 'implausible_value') {
       flags.push({ metric: m.name, reason: 'implausible_value', raw_value: m.detail?.raw_value ?? null, plausible_range: m.detail?.plausible_range ?? null })
