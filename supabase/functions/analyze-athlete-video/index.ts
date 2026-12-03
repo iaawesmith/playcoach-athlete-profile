@@ -3039,15 +3039,72 @@ function collectMidWindowFrames(
   return out
 }
 
+function collectFramesAround(
+  frames: VideoKeypoints, scores: VideoScores | undefined, personIdx: number,
+  indices: number[], threshold: number | undefined, centerFrame: number,
+): Array<{ frame: number; points: Point[] }> {
+  const out: Array<{ frame: number; points: Point[] }> = []
+  for (let f = Math.max(0, centerFrame - 2); f <= Math.min(frames.length - 1, centerFrame + 2); f++) {
+    const kps = frames[f]?.[personIdx]
+    if (!kps) continue
+    const personScores = scores?.[f]?.[personIdx]
+    const points = indices.map(i => kps[i])
+    const ok = indices.every((i, n) => isValidScoredPoint(points[n], personScores?.[i], scores ? threshold : undefined))
+    if (ok) out.push({ frame: f, points })
+  }
+  return out
+}
+
+function findPlantContactFrame(
+  frames: VideoKeypoints, scores: VideoScores | undefined, personIdx: number,
+  indices: number[], threshold: number | undefined,
+): { frame: number; displacementPx: number } | null {
+  const ankleIdx = indices.find(i => i === 27 || i === 28) ?? indices[2]
+  if (ankleIdx === undefined) return null
+  const effectiveThreshold = scores ? threshold : undefined
+  let bestFrame: number | null = null
+  let minDisplacement = Infinity
+  for (let f = 1; f < frames.length; f++) {
+    const prevPt = frames[f - 1]?.[personIdx]?.[ankleIdx]
+    const currPt = frames[f]?.[personIdx]?.[ankleIdx]
+    const prevScore = scores?.[f - 1]?.[personIdx]?.[ankleIdx]
+    const currScore = scores?.[f]?.[personIdx]?.[ankleIdx]
+    if (!isValidScoredPoint(prevPt, prevScore, effectiveThreshold)) continue
+    if (!isValidScoredPoint(currPt, currScore, effectiveThreshold)) continue
+    const disp = Math.hypot(currPt[0] - prevPt[0], currPt[1] - prevPt[1])
+    if (disp < minDisplacement) {
+      minDisplacement = disp
+      bestFrame = f
+    }
+  }
+  if (bestFrame === null) return null
+  return { frame: bestFrame, displacementPx: Math.round(minDisplacement * 100) / 100 }
+}
+
 function calculateAngle(
   frames: VideoKeypoints, personIdx: number, indices: number[],
   scores?: VideoScores, threshold?: number,
 ): MetricValueResult {
   const midFrame = Math.floor(frames.length / 2)
-  if (!frames[midFrame]?.[personIdx]) return { value: null, reason: 'no_person_frames', detail: { midFrame, personIdx } }
-  const valid = collectMidWindowFrames(frames, scores, personIdx, indices, threshold)
+  const plantContact = findPlantContactFrame(frames, scores, personIdx, indices, threshold)
+  let valid = plantContact
+    ? collectFramesAround(frames, scores, personIdx, indices, threshold, plantContact.frame)
+    : []
+  let method: 'plant_contact' | 'median_mid_window_fallback' = 'plant_contact'
+  let plantContactFrame: number | null = plantContact ? plantContact.frame : null
+  let ankleDisplacementPx: number | null = plantContact ? plantContact.displacementPx : null
+
   if (valid.length === 0) {
-    return { value: null, reason: 'insufficient_valid_frames', detail: { midFrame, indices } }
+    if (!frames[midFrame]?.[personIdx]) {
+      return { value: null, reason: 'no_person_frames', detail: { midFrame, personIdx } }
+    }
+    valid = collectMidWindowFrames(frames, scores, personIdx, indices, threshold)
+    method = 'median_mid_window_fallback'
+    plantContactFrame = null
+    ankleDisplacementPx = null
+    if (valid.length === 0) {
+      return { value: null, reason: 'insufficient_valid_frames', detail: { midFrame, indices } }
+    }
   }
   const angles: number[] = []
   for (const { points: [p1, vertex, p2] } of valid) {
@@ -3063,7 +3120,14 @@ function calculateAngle(
   if (value === null) return { value: null, reason: 'zero_magnitude_angle', detail: { midFrame, indices } }
   return {
     value,
-    detail: { midFrame, indices, framesUsed: valid.map(v => v.frame), method: 'median_mid_window' },
+    detail: {
+      midFrame,
+      indices,
+      framesUsed: valid.map(v => v.frame),
+      method,
+      plantContactFrame,
+      ankleDisplacementPx,
+    },
   }
 }
 
