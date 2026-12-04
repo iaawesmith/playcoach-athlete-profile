@@ -1,5 +1,10 @@
 # Roadmap
 
+## Route-distance pixels-per-yard calibration (Dec 4)
+- [ ] Add snap-to-break route-depth scale ahead of height-based scale, with documented upfield/lateral geometry and existing fallbacks.
+- [ ] Confirm original-frame coordinates after auto-zoom; test route-distance calibration and the no-break fallback without guessing Go's geometry.
+- [ ] Validate old/new scale and every mph metric across all ten clips against the coach's 8–12 mph range; report divergence without tuning targets, weights, nodes, plant detection or its threshold.
+
 ## Graded-window keypoint reliability (Dec 4)
 - [ ] Scope reliability from snap through catch, or the last phase window without a catch; retain whole-clip diagnostics.
 - [ ] Test clean graded window/dead tail and tracking loss inside the graded window; verify Post grades and In remains not gradable.
