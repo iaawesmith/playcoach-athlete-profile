@@ -1,5 +1,8 @@
 # Roadmap
 
+## Slant scoring fixes (Dec 4)
+- [ ] Plant contact keys on the resolved side's ankle; gradable partial results renormalize over scored weight; tests; deploy analyzer.
+
 ## Measurement quality gate (Dec 3)
 - [x] Gate clip-unreliable keypoints and missing plant contact; weight-based coverage, null/not-gradable result and re-film feedback, without partial renormalization.
 - [x] 215 tests pass; analyzer and result delivery deployed. In rerun and real library-to-Testing-Panel flow show null score / NOT GRADABLE and named re-film feedback. Targets, tolerances, weights, node records, plant detector and pose service unchanged; historical fingerprint not replaced.

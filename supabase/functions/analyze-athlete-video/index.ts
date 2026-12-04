@@ -2834,7 +2834,7 @@ async function calculateAllMetrics(
     
     switch (mapping.calculation_type) {
       case 'angle':
-        metricValue = calculateAngle(phaseFrames, personIndex, bilateralDecision.effectiveIndices, phaseScores, mapping.confidence_threshold || 0.70)
+        metricValue = calculateAngle(phaseFrames, personIndex, bilateralDecision.effectiveIndices, phaseScores, mapping.confidence_threshold || 0.70, bilateralDecision.side)
         break
       case 'distance': {
         const phaseName = phaseNameById.get(mapping.phase_id) ?? ''
@@ -3079,10 +3079,10 @@ function collectFramesAround(
 
 function findPlantContactFrame(
   frames: VideoKeypoints, scores: VideoScores | undefined, personIdx: number,
-  indices: number[], threshold: number | undefined,
+  side: 'left' | 'right', threshold: number | undefined,
 ): { frame: number; displacementPx: number } | null {
-  const ankleIdx = indices.find(i => i === 27 || i === 28) ?? indices[2]
-  if (ankleIdx === undefined) return null
+  // Plant contact belongs to the plant foot, never to the joints a metric measures.
+  const ankleIdx = side === 'left' ? 27 : 28
   const effectiveThreshold = scores ? threshold : undefined
   let bestFrame: number | null = null
   let minDisplacement = Infinity
@@ -3105,10 +3105,12 @@ function findPlantContactFrame(
 
 function calculateAngle(
   frames: VideoKeypoints, personIdx: number, indices: number[],
-  scores?: VideoScores, threshold?: number,
+  scores?: VideoScores, threshold?: number, side?: 'left' | 'right',
 ): MetricValueResult {
   const midFrame = Math.floor(frames.length / 2)
-  const plantContact = findPlantContactFrame(frames, scores, personIdx, indices, threshold)
+  const sided = indices.find(i => i >= 11 && i <= 32)
+  const plantSide: 'left' | 'right' = side ?? (sided !== undefined && sided % 2 === 0 ? 'right' : 'left')
+  const plantContact = findPlantContactFrame(frames, scores, personIdx, plantSide, threshold)
   const plantContactRejected = plantContact !== null && plantContact.displacementPx > 5.0
   const plantContactUsable = plantContact !== null && !plantContactRejected
   let valid = plantContactUsable
@@ -3863,11 +3865,12 @@ function calculateAggregateScore(
   const flagged = active.filter((metric: { status?: string }) => metric.status === 'flagged')
   const confidenceHandling = nodeConfig.confidence_handling || 'skip'
   const minThreshold = nodeConfig.min_metrics_threshold ?? 50
-  const coverage = measurementCoverage(active, minThreshold)
+  const renormalizeOnSkip = nodeConfig.scoring_renormalize_on_skip !== false
+  const coverage = measurementCoverage(active, minThreshold, renormalizeOnSkip)
   const scoring_config_applied = {
     confidence_handling: confidenceHandling as 'skip' | 'penalize' | 'flag_only',
     min_metrics_threshold: minThreshold,
-    renormalize_on_skip: false,
+    renormalize_on_skip: renormalizeOnSkip,
     total_metrics: active.length,
     scored_count: scored.length,
     flagged_count: flagged.length,

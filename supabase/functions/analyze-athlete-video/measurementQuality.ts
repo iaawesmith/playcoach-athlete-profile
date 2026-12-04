@@ -31,7 +31,7 @@ export function gateStoredMeasurements<T extends QualityMetric>(metrics: T[], co
   })
 }
 
-export function measurementCoverage(metrics: QualityMetric[], threshold: number) {
+export function measurementCoverage(metrics: QualityMetric[], threshold: number, renormalizeOnSkip = true) {
   const active = metrics.filter(metric => metric.active !== false)
   const weight = (metric: QualityMetric) => typeof metric.weight === 'number' && Number.isFinite(metric.weight) && metric.weight > 0 ? metric.weight : 0
   const successful = active.filter(metric => metric.status === 'scored' && typeof metric.score === 'number' && Number.isFinite(metric.score))
@@ -42,9 +42,11 @@ export function measurementCoverage(metrics: QualityMetric[], threshold: number)
     name: metric.name, reason: metric.reason ?? metric.status ?? 'measurement_unavailable', weight: weight(metric),
   }))
   const gradable = scoredWeight > 0 && scoredWeightPercent >= threshold
-  // Always retain the route's full active weight denominator: no partial renormalization.
+  // Below threshold: no aggregate at all. Above it, a failed measurement never costs points
+  // when the node renormalizes over the weight that actually scored.
+  const denominator = renormalizeOnSkip ? scoredWeight : activeWeight
   const aggregateScore = gradable
-    ? Math.round(successful.reduce((sum, metric) => sum + Number(metric.score) * weight(metric), 0) / activeWeight)
+    ? Math.round(successful.reduce((sum, metric) => sum + Number(metric.score) * weight(metric), 0) / denominator)
     : null
   return { activeWeight, scoredWeight, scoredWeightPercent, failedMetrics, aggregateScore, resultStatus: gradable ? 'gradable' as const : 'not_gradable' as const }
 }

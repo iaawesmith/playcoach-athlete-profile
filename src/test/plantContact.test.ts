@@ -24,6 +24,7 @@ type AnalyzerTestApi = {
     indices: number[],
     scores?: number[][][],
     threshold?: number,
+    side?: "left" | "right",
   ) => AngleResult;
   buildConfidenceFlags: (
     metricResults: MetricForFlags[],
@@ -109,4 +110,22 @@ describe("plant-contact angle sampling", () => {
     expect(api.buildConfidenceFlags([{ name: "Break Angle", status: "scored", detail: result.detail }], []))
       .toContainEqual({ metric: "Break Angle", reason: "plant_contact_not_detected" });
   });
+  it("keys a shoulder-hip-knee metric on the resolved side's ankle, never the knee", () => {
+    const frames = Array.from({ length: 11 }, (_, frame) => {
+      const x = 100 + frame * 10;
+      const ankleX = 100 + (frame === 5 ? 4 : frame) * 10;
+      const person = Array.from({ length: 33 }, () => [100, 100]);
+      person[11] = [x, 10];
+      person[23] = [x, 100];
+      person[24] = [x + 20, 100];
+      person[25] = [x, 200];
+      person[27] = [ankleX, 300];
+      person[28] = [x + 20, 300];
+      return [person];
+    });
+    const result = api.calculateAngle(frames, 0, [11, 23, 25], makeScores(frames), 0.7, "left");
+
+    expect(result.detail).toMatchObject({ method: "plant_contact", plantContactFrame: 5, ankleDisplacementPx: 0 });
+  });
 });
+

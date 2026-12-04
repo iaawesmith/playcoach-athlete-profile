@@ -82,9 +82,10 @@ describe('measurement quality gates', () => {
     expect(measurementCoverage([metric('Plant Leg Extension', 70, 100), metric('Release Speed', 30, 80)], 50)).toMatchObject({ aggregateScore: 94, resultStatus: 'gradable', scoredWeightPercent: 100, failedMetrics: [] });
   });
 
-  it('never renormalizes a passing partial route into a perfect score', () => {
-    expect(measurementCoverage([metric('Release Speed', 60, 100), { ...metric('Break Angle', 40, 100), status: 'skipped', score: null }], 50)).toMatchObject({ aggregateScore: 60, resultStatus: 'gradable', scoredWeightPercent: 60 });
-    expect(measurementCoverage([metric('Release Speed', 50, 100), { ...metric('Break Angle', 50, 100), status: 'skipped', score: null }], 50)).toMatchObject({ aggregateScore: 50, resultStatus: 'gradable', scoredWeightPercent: 50 });
+  it('renormalizes a gradable partial Slant over the weight that scored (73, not 66)', () => {
+    const slant = [metric('Plant Leg Extension', 70, 70), metric('Release Speed', 10, 80), metric('Hip Stability', 10, 85), { ...metric('Torso Angle at Break', 10, 0), status: 'skipped', reason: 'plant_contact_not_detected', score: null }];
+    expect(measurementCoverage(slant, 50)).toMatchObject({ aggregateScore: 73, resultStatus: 'gradable', scoredWeightPercent: 90 });
+    expect(measurementCoverage(slant, 50, false).aggregateScore).toBe(66);
   });
 
   it('includes failed metrics in the active denominator, excludes inactive metrics, and rejects zero coverage', () => {
