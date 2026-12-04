@@ -1,5 +1,10 @@
 # Roadmap
 
+## Graded-window keypoint reliability (Dec 4)
+- [ ] Scope reliability from snap through catch, or the last phase window without a catch; retain whole-clip diagnostics.
+- [ ] Test clean graded window/dead tail and tracking loss inside the graded window; verify Post grades and In remains not gradable.
+- [ ] Deploy analyzer, rerun all ten sideline clips, and report old whole-clip versus new graded-window verdicts.
+
 ## Slant scoring fixes (Dec 4)
 - [x] Plant contact keys on the resolved side's ankle; gradable partial results renormalize over scored weight; 216 tests pass; analyzer 66aa0c50 deployed.
 - [ ] Fresh Slant rerun to confirm Torso Angle at Break and the 73 aggregate live.

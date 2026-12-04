@@ -6,7 +6,7 @@ import * as scoring from '../../supabase/functions/analyze-athlete-video/scoring
 import * as segmentation from '../../supabase/functions/analyze-athlete-video/segmentation';
 import * as scaleGate from '../../supabase/functions/analyze-athlete-video/scaleGate';
 import * as measurementQuality from '../../supabase/functions/analyze-athlete-video/measurementQuality';
-import { gateStoredMeasurements, measurementCoverage, notGradableFeedback, type QualityMetric } from '../../supabase/functions/analyze-athlete-video/measurementQuality';
+import { gateStoredMeasurements, gradedReliabilityWindow, measurementCoverage, notGradableFeedback, type QualityMetric } from '../../supabase/functions/analyze-athlete-video/measurementQuality';
 
 const metric = (name: string, weight: number, score: number): QualityMetric => ({ name, weight, score, status: 'scored', value: 150 });
 
@@ -38,12 +38,27 @@ describe('analyzer quality gate wiring', () => {
     keypoint_mapping: { keypoint_indices: [24, 26, 28], phase_id: 'plant', calculation_type: 'angle', bilateral: 'none', confidence_threshold: 0.7 } };
   const frames = Array.from({ length: 11 }, (_, frame) => [Array.from({ length: 33 }, (_, index) => [100 + frame * 10, 100 + index * 10])]);
   const highScores = frames.map(frame => frame.map(person => person.map(() => 0.99)));
-  const run = (scores: number[][][]) => api.calculateAllMetrics([definition], frames, scores, { plant: { start: 3, end: 7 } }, 0, { pixelsPerYard: 100 }, 'pixel_warning', {}, 30, null, []);
+  const run = (scores: number[][][], anchoring: unknown = null) => api.calculateAllMetrics([definition], frames, scores, { plant: { start: 3, end: 7 } }, 0, { pixelsPerYard: 100 }, 'pixel_warning', {}, 30, null, [], anchoring);
+  const routeEvents = {
+    snap: { detected: true, frame: 0 },
+    break: null,
+    catch: { detected: true, frame: 7 },
+  };
 
-  it('skips an unreliable ankle despite a high-confidence measurement window on a skip node', async () => {
-    const scores = highScores.map((frame, index) => frame.map(person => person.map((score, point) => point === 28 && (index < 3 || index > 7) ? 0.1 : score)));
-    const result = await run(scores);
+  it('does not grade tracking loss inside the graded window', async () => {
+    const scores = highScores.map((frame, index) => frame.map(person => person.map((score, point) => point === 28 && index >= 3 && index <= 7 ? 0.1 : score)));
+    const result = await run(scores, { anchoredPhases: [], routeEvents });
     expect(result[0]).toMatchObject({ status: 'skipped', reason: 'keypoint_unreliable_at_clip_level', score: null });
+  });
+
+  it('grades a clean graded window when the dead tail is unreliable', async () => {
+    const plantedFrames = frames.map(frame => frame.map(person => person.map((point, index) => index === 27 || index === 28 ? [100, 380] : point)));
+    const longHighScores = Array.from({ length: 20 }, () => plantedFrames[0].map(person => person.map(() => 0.99)));
+    const scores = longHighScores.map((frame, index) => frame.map(person => person.map((score, point) => point === 28 && index > 7 ? 0.1 : score)));
+    const longRun = api.calculateAllMetrics([definition], plantedFrames.concat(Array.from({ length: 9 }, () => plantedFrames[0])), scores, { plant: { start: 3, end: 7 } }, 0, { pixelsPerYard: 100 }, 'pixel_warning', {}, 30, null, [], { anchoredPhases: [], routeEvents });
+    const result = await longRun;
+    expect(result[0].reason).toBeUndefined();
+    expect(result[0]).toMatchObject({ status: 'scored', score: expect.any(Number) });
   });
 
   it('skips a plant-not-found angle before scoreMetric is applied', async () => {
@@ -60,6 +75,11 @@ describe('analyzer quality gate wiring', () => {
 });
 
 describe('measurement quality gates', () => {
+  it('ends reliability at the catch, or at the last phase window without one', () => {
+    expect(gradedReliabilityWindow(20, { plant: { start: 3, end: 7 }, yac: { start: 8, end: 19 } }, { detected: true, frame: 1 }, { detected: true, frame: 12 })).toEqual({ start: 1, end: 12, basis: 'snap_to_catch' });
+    expect(gradedReliabilityWindow(20, { plant: { start: 3, end: 7 }, track: { start: 8, end: 15 } }, { detected: true, frame: 1 }, { detected: false })).toEqual({ start: 1, end: 15, basis: 'snap_to_last_phase_window' });
+  });
+
   it('skips clip-level UNRELIABLE keypoints even when the window passed', () => {
     const result = gateStoredMeasurements([{ ...metric('Plant Leg Extension', 70, 100), keypoint_mapping: { keypoint_indices: [24, 26, 28] }, detail: { confidenceDiagnostics: { passed: true } } }], [{ index: 28, status: 'UNRELIABLE' }]);
     expect(result[0]).toMatchObject({ status: 'skipped', reason: 'keypoint_unreliable_at_clip_level', score: null });

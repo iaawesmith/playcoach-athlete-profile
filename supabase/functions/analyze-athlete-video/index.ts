@@ -59,7 +59,7 @@ import { computeSpeedRetention } from './speedRetention.ts'
 import { ANALYZER_BUILD } from './build.ts'
 import { groundTruthFromRun, type GroundTruthDistance } from './groundTruth.ts'
 import { noScaleSkip } from './scaleGate.ts'
-import { measurementFailure, gateStoredMeasurements, measurementCoverage, notGradableFeedback } from './measurementQuality.ts'
+import { measurementFailure, gateStoredMeasurements, measurementCoverage, notGradableFeedback, gradedReliabilityWindow, summarizeKeypointConfidence } from './measurementQuality.ts'
 
 const supabase = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -414,6 +414,22 @@ type PipelineLogData = {
       percent_below: number
       status: 'RELIABLE' | 'MARGINAL' | 'UNRELIABLE'
     }>
+    whole_clip_keypoint_confidence?: Array<{
+      index: number
+      name: string
+      mean_confidence: number
+      min_confidence: number
+      min_frame: number
+      frames_below: number
+      total_frames: number
+      percent_below: number
+      status: 'RELIABLE' | 'MARGINAL' | 'UNRELIABLE'
+    }>
+    keypoint_confidence_basis?: {
+      start: number
+      end: number
+      basis: 'snap_to_catch' | 'snap_to_last_phase_window'
+    }
     auto_zoom_applied?: boolean
     auto_zoom_reason?: string
     auto_zoom_factor?: number
@@ -1126,6 +1142,7 @@ Deno.serve(async (req) => {
       total_frames: poseResult.frame_count,
       source_fps: poseResult.fps,
       keypoint_confidence: summarizeKeypointConfidence(poseResult.scores),
+      whole_clip_keypoint_confidence: summarizeKeypointConfidence(poseResult.scores),
       calibration_source: getCalibrationSourceLabel(poseResult) ?? undefined,
       pixels_per_yard: getPixelsPerYardValue(poseResult) ?? undefined,
       ...(Object.keys(cloudRunMetadata).length > 0 ? cloudRunMetadata : {}),
@@ -1266,6 +1283,14 @@ Deno.serve(async (req) => {
       poseLog.phase_windows = poseLog.phase_windows.map((pw) => missingByName.has(pw.phase)
         ? { ...pw, start: -1, end: -1, frame_count: 0, percent: 0, not_measured: missingByName.get(pw.phase) ? `event_not_detected:${missingByName.get(pw.phase)}` : 'no_window' }
         : { ...pw, derivation: anchoredPhases.find((ap) => ap.name === pw.phase)?.derivation })
+      const reliabilityWindow = gradedReliabilityWindow(poseResult.frame_count, phaseWindows, snap, catchEvent)
+      if (reliabilityWindow) {
+        poseLog.keypoint_confidence = summarizeKeypointConfidence(
+          trackedScores.slice(reliabilityWindow.start, reliabilityWindow.end + 1).map(frame => [frame?.[targetPersonIndex] ?? []]),
+          reliabilityWindow.start,
+        )
+        poseLog.keypoint_confidence_basis = reliabilityWindow
+      }
     }
 
     // STEP 8: Calculate all metrics
@@ -1282,7 +1307,7 @@ Deno.serve(async (req) => {
       poseResult.fps,
       uploadId,
       nodeConfig.phase_breakdown,
-      { anchoredPhases, catchEvent },
+      { anchoredPhases, routeEvents },
     )
     logInfo('metric_calculation_complete', {
       uploadId,
@@ -1593,47 +1618,6 @@ function buildPhaseWindowLog(
       percent: totalFrames > 0 ? Math.round((frameCount / totalFrames) * 100) : 0,
     }
   })
-}
-
-function summarizeKeypointConfidence(scores: VideoScores) {
-  const totals = new Map<number, { total: number; min: number; minFrame: number; framesBelow: number; count: number }>()
-
-  for (let frameIndex = 0; frameIndex < scores.length; frameIndex += 1) {
-    const personScores = scores[frameIndex]?.[0]
-    if (!Array.isArray(personScores)) continue
-
-    personScores.forEach((score, index) => {
-      if (!Number.isFinite(score)) return
-      const current = totals.get(index) ?? { total: 0, min: 1, minFrame: frameIndex, framesBelow: 0, count: 0 }
-      current.total += score
-      current.count += 1
-      if (score < current.min) {
-        current.min = score
-        current.minFrame = frameIndex
-      }
-      if (score < 0.7) current.framesBelow += 1
-      totals.set(index, current)
-    })
-  }
-
-  // Emit all observed MediaPipe-33 indices, including those used by active metrics.
-  // MediaPipe landmark name lookup deferred to Phase 1c.
-  return Array.from(totals.entries())
-    .map(([index, summary]) => {
-      const mean = summary.count > 0 ? summary.total / summary.count : 0
-      const percentBelow = summary.count > 0 ? (summary.framesBelow / summary.count) * 100 : 0
-      return {
-        index,
-        name: `Keypoint ${index}`,
-        mean_confidence: Number(mean.toFixed(3)),
-        min_confidence: Number(summary.min.toFixed(3)),
-        min_frame: summary.minFrame,
-        frames_below: summary.framesBelow,
-        total_frames: summary.count,
-        percent_below: Number(percentBelow.toFixed(1)),
-        status: percentBelow <= 10 ? 'RELIABLE' as const : percentBelow <= 30 ? 'MARGINAL' as const : 'UNRELIABLE' as const,
-      }
-    })
 }
 
 function buildMetricLogEntries(metricResults: any[], phaseWindows: Record<string, { start: number; end: number }>, phaseBreakdown: any[]) {
@@ -2704,10 +2688,20 @@ async function calculateAllMetrics(
   uploadId?: string | null,
   phaseBreakdown: any[] = [],
   // Present on event-anchored runs; absent when rescoring legacy stored windows.
-  anchoring?: { anchoredPhases: AnchoredPhase[]; catchEvent: RouteEvent | null } | null,
+  anchoring?: { anchoredPhases: AnchoredPhase[]; routeEvents: RouteEvents } | null,
 ) {
   const results: any[] = []
-  const clipConfidence = summarizeKeypointConfidence(scores.map(frame => [frame?.[personIndex] ?? []]))
+  const reliabilityWindow = gradedReliabilityWindow(
+    scores.length,
+    phaseWindows,
+    anchoring?.routeEvents.snap,
+    anchoring?.routeEvents.catch,
+  )
+  const clipConfidence = summarizeKeypointConfidence(
+    scores.slice(reliabilityWindow?.start ?? 0, (reliabilityWindow?.end ?? scores.length - 1) + 1)
+      .map(frame => [frame?.[personIndex] ?? []]),
+    reliabilityWindow?.start ?? 0,
+  )
   const missingEventByPhase = new Map((anchoring?.anchoredPhases ?? []).filter((p) => p.missing_event).map((p) => [p.id, p.missing_event as string]))
   const phaseNameById = new Map(parsePhaseBreakdown(phaseBreakdown).map((p) => [p.id, p.name]))
   // Ball arrival for catch-anchored distance metrics (computed lazily per threshold).
@@ -2842,7 +2836,7 @@ async function calculateAllMetrics(
           // Catch-anchored: measure around ball arrival, never elsewhere.
           const threshold = mapping.confidence_threshold || 0.70
           // Event-anchored runs use the detected catch; legacy rescoring keeps the wrist-peak search.
-          const detectedCatch = anchoring?.catchEvent && anchoring.catchEvent.detected ? anchoring.catchEvent : null
+          const detectedCatch = anchoring?.routeEvents.catch && anchoring.routeEvents.catch.detected ? anchoring.routeEvents.catch : null
           const arrival: CatchArrival | { ok: true; frame: number; source: 'detected_catch'; confidence: number } = detectedCatch
             ? { ok: true, frame: detectedCatch.frame, source: 'detected_catch', confidence: detectedCatch.confidence }
             : findCatchArrival(personOnlyKps, personOnlyScores, threshold)

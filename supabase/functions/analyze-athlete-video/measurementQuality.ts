@@ -11,6 +11,69 @@ export interface QualityMetric {
   keypoint_mapping?: { keypoint_indices?: number[]; phase_id?: string }
 }
 
+export type ReliabilityScores = Array<Array<number[] | undefined>>
+export type ReliabilityPhaseWindows = Record<string, { start: number; end: number }>
+export type ReliabilityEvent = { detected: boolean; frame?: number } | null | undefined
+
+/** Snap through catch; without a catch, snap through the final phase window. */
+export function gradedReliabilityWindow(
+  totalFrames: number,
+  phaseWindows: ReliabilityPhaseWindows,
+  snapEvent?: ReliabilityEvent,
+  catchEvent?: ReliabilityEvent,
+): { start: number; end: number; basis: 'snap_to_catch' | 'snap_to_last_phase_window' } | null {
+  if (!Number.isFinite(totalFrames) || totalFrames <= 0) return null
+  const last = totalFrames - 1
+  const windows = Object.values(phaseWindows).filter(window =>
+    Number.isFinite(window.start) && Number.isFinite(window.end) && window.end >= window.start,
+  )
+  const clamp = (frame: number) => Math.max(0, Math.min(last, Math.round(frame)))
+  const firstPhase = windows.length ? Math.min(...windows.map(window => window.start)) : 0
+  const lastPhase = windows.length ? Math.max(...windows.map(window => window.end)) : last
+  const start = clamp(snapEvent?.detected && typeof snapEvent.frame === 'number' ? snapEvent.frame : firstPhase)
+  const hasCatch = catchEvent?.detected && typeof catchEvent.frame === 'number'
+  const end = Math.max(start, clamp(hasCatch ? catchEvent.frame as number : lastPhase))
+  return { start, end, basis: hasCatch ? 'snap_to_catch' : 'snap_to_last_phase_window' }
+}
+
+export function summarizeKeypointConfidence(scores: ReliabilityScores, frameOffset = 0) {
+  const totals = new Map<number, { total: number; min: number; minFrame: number; framesBelow: number; count: number }>()
+
+  for (let frameIndex = 0; frameIndex < scores.length; frameIndex += 1) {
+    const personScores = scores[frameIndex]?.[0]
+    if (!Array.isArray(personScores)) continue
+
+    personScores.forEach((score, index) => {
+      if (!Number.isFinite(score)) return
+      const current = totals.get(index) ?? { total: 0, min: 1, minFrame: frameIndex + frameOffset, framesBelow: 0, count: 0 }
+      current.total += score
+      current.count += 1
+      if (score < current.min) {
+        current.min = score
+        current.minFrame = frameIndex + frameOffset
+      }
+      if (score < 0.7) current.framesBelow += 1
+      totals.set(index, current)
+    })
+  }
+
+  return Array.from(totals.entries()).map(([index, summary]) => {
+    const mean = summary.count > 0 ? summary.total / summary.count : 0
+    const percentBelow = summary.count > 0 ? (summary.framesBelow / summary.count) * 100 : 0
+    return {
+      index,
+      name: `Keypoint ${index}`,
+      mean_confidence: Number(mean.toFixed(3)),
+      min_confidence: Number(summary.min.toFixed(3)),
+      min_frame: summary.minFrame,
+      frames_below: summary.framesBelow,
+      total_frames: summary.count,
+      percent_below: Number(percentBelow.toFixed(1)),
+      status: percentBelow <= 10 ? 'RELIABLE' as const : percentBelow <= 30 ? 'MARGINAL' as const : 'UNRELIABLE' as const,
+    }
+  })
+}
+
 export function measurementFailure(
   indices: number[], keypointConfidence: unknown, detail?: Record<string, unknown>,
 ): string | null {
