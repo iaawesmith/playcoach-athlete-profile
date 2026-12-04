@@ -61,6 +61,15 @@ describe('analyzer quality gate wiring', () => {
     expect(result[0]).toMatchObject({ status: 'scored', score: expect.any(Number) });
   });
 
+  it('does not grade tracking loss before an expected but undetected catch', async () => {
+    const longHighScores = Array.from({ length: 20 }, () => frames[0].map(person => person.map(() => 0.99)));
+    const scores = longHighScores.map((frame, index) => frame.map(person => person.map((score, point) => point === 28 && index > 7 ? 0.1 : score)));
+    const longFrames = frames.concat(Array.from({ length: 9 }, () => frames[0]));
+    const noCatchEvents = { ...routeEvents, catch: { detected: false } };
+    const result = await api.calculateAllMetrics([definition], longFrames, scores, { plant: { start: 3, end: 7 } }, 0, { pixelsPerYard: 100 }, 'pixel_warning', {}, 30, null, [], { anchoredPhases: [], routeEvents: noCatchEvents });
+    expect(result[0]).toMatchObject({ status: 'skipped', reason: 'keypoint_unreliable_at_clip_level', score: null });
+  });
+
   it('skips a plant-not-found angle before scoreMetric is applied', async () => {
     const result = await run(highScores);
     expect(result[0]).toMatchObject({ status: 'skipped', reason: 'plant_contact_not_detected', score: null, detail: { method: 'mid_window_plant_not_found', ankleDisplacementPx: 10 } });
@@ -77,7 +86,8 @@ describe('analyzer quality gate wiring', () => {
 describe('measurement quality gates', () => {
   it('ends reliability at the catch, or at the last phase window without one', () => {
     expect(gradedReliabilityWindow(20, { plant: { start: 3, end: 7 }, yac: { start: 8, end: 19 } }, { detected: true, frame: 1 }, { detected: true, frame: 12 })).toEqual({ start: 1, end: 12, basis: 'snap_to_catch' });
-    expect(gradedReliabilityWindow(20, { plant: { start: 3, end: 7 }, track: { start: 8, end: 15 } }, { detected: true, frame: 1 }, { detected: false })).toEqual({ start: 1, end: 15, basis: 'snap_to_last_phase_window' });
+    expect(gradedReliabilityWindow(20, { plant: { start: 3, end: 7 }, track: { start: 8, end: 15 } }, { detected: true, frame: 1 }, null)).toEqual({ start: 1, end: 15, basis: 'snap_to_last_phase_window' });
+    expect(gradedReliabilityWindow(20, { plant: { start: 3, end: 7 }, track: { start: 8, end: 15 } }, { detected: true, frame: 1 }, { detected: false })).toEqual({ start: 1, end: 19, basis: 'snap_to_clip_end_catch_not_detected' });
   });
 
   it('skips clip-level UNRELIABLE keypoints even when the window passed', () => {

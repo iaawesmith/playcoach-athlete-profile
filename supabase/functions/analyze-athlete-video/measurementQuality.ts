@@ -21,7 +21,7 @@ export function gradedReliabilityWindow(
   phaseWindows: ReliabilityPhaseWindows,
   snapEvent?: ReliabilityEvent,
   catchEvent?: ReliabilityEvent,
-): { start: number; end: number; basis: 'snap_to_catch' | 'snap_to_last_phase_window' } | null {
+): { start: number; end: number; basis: 'snap_to_catch' | 'snap_to_last_phase_window' | 'snap_to_clip_end_catch_not_detected' } | null {
   if (!Number.isFinite(totalFrames) || totalFrames <= 0) return null
   const last = totalFrames - 1
   const windows = Object.values(phaseWindows).filter(window =>
@@ -32,8 +32,14 @@ export function gradedReliabilityWindow(
   const lastPhase = windows.length ? Math.max(...windows.map(window => window.end)) : last
   const start = clamp(snapEvent?.detected && typeof snapEvent.frame === 'number' ? snapEvent.frame : firstPhase)
   const hasCatch = catchEvent?.detected && typeof catchEvent.frame === 'number'
-  const end = Math.max(start, clamp(hasCatch ? catchEvent.frame as number : lastPhase))
-  return { start, end, basis: hasCatch ? 'snap_to_catch' : 'snap_to_last_phase_window' }
+  // A route with catch_included=false ends at its final phase window. If a catch
+  // was expected but not detected, later catch-dependent windows do not exist;
+  // retain the conservative full post-snap route so tracking loss before the
+  // actual catch cannot become invisible merely because detection failed (In).
+  const catchExpectedButNotDetected = !hasCatch && catchEvent !== null && catchEvent !== undefined
+  const end = Math.max(start, clamp(hasCatch ? catchEvent.frame as number : catchExpectedButNotDetected ? last : lastPhase))
+  const basis = hasCatch ? 'snap_to_catch' : catchExpectedButNotDetected ? 'snap_to_clip_end_catch_not_detected' : 'snap_to_last_phase_window'
+  return { start, end, basis }
 }
 
 export function summarizeKeypointConfidence(scores: ReliabilityScores, frameOffset = 0) {

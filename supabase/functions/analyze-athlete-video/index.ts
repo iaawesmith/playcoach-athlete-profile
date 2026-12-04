@@ -428,7 +428,7 @@ type PipelineLogData = {
     keypoint_confidence_basis?: {
       start: number
       end: number
-      basis: 'snap_to_catch' | 'snap_to_last_phase_window'
+      basis: 'snap_to_catch' | 'snap_to_last_phase_window' | 'snap_to_clip_end_catch_not_detected'
     }
     auto_zoom_applied?: boolean
     auto_zoom_reason?: string
