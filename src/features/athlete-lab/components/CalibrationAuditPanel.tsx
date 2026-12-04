@@ -4,6 +4,7 @@ type Audit = NonNullable<PipelineAnalysisResult["calibrationAudit"]>;
 
 const LABEL: Record<string, string> = {
   dynamic: "Yard lines",
+  route_depth: "Route depth",
   service_body_width: "Service body width",
   height_based: "Athlete height",
   body_width: "Body width",

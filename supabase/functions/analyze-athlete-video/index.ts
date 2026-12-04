@@ -60,6 +60,7 @@ import { ANALYZER_BUILD } from './build.ts'
 import { groundTruthFromRun, type GroundTruthDistance } from './groundTruth.ts'
 import { noScaleSkip } from './scaleGate.ts'
 import { measurementFailure, gateStoredMeasurements, measurementCoverage, notGradableFeedback, gradedReliabilityWindow, summarizeKeypointConfidence } from './measurementQuality.ts'
+import { computeRouteDepthCalibration, prioritizeRouteDepthCalibration } from './routeDepthCalibration.ts'
 
 const supabase = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -102,7 +103,7 @@ type ReferenceFallbackBehavior = 'pixel_warning' | 'disable_distance'
 
 type ResolvedCalibration = {
   pixelsPerYard: number | null
-  source: 'dynamic' | 'height_based' | 'body_based' | 'static' | 'none'
+  source: 'dynamic' | 'route_depth' | 'height_based' | 'body_based' | 'static' | 'none'
   // Smoothed per-frame px/yd series (height_based per-frame mode only).
   perFrame?: number[] | null
   confidence: number
@@ -133,7 +134,7 @@ type DynamicAuditStatus =
   | 'failed'
 
 type CalibrationAudit = {
-  selected_source: 'dynamic' | 'height_based' | 'body_based' | 'static' | 'none'
+  selected_source: 'dynamic' | 'route_depth' | 'height_based' | 'body_based' | 'static' | 'none'
   selected_ppy: number | null
   selected_mode: 'per_frame' | 'single' | null
   selection_rule: string
@@ -1201,7 +1202,7 @@ Deno.serve(async (req) => {
       ? Math.min(serviceFrame.frame_height, typeof serviceFrame.frame_width === 'number' && serviceFrame.frame_width > 0 ? serviceFrame.frame_width : serviceFrame.frame_height)
       : null
     const resolutionHeight = serviceHeight ?? await lookupClipResolutionHeight(context)
-    const { resolved: resolvedCalibration, audit: calibrationAudit } = resolveCalibration(
+    const { resolved: baseCalibration, audit: baseCalibrationAudit } = resolveCalibration(
       poseResult,
       trackedPersonFrames.keypoints,
       trackedPersonFrames.scores,
@@ -1217,7 +1218,7 @@ Deno.serve(async (req) => {
     // hip movement; remaining frames are split proportionally as before.
     const releaseAnchor: ReleaseAnchor = computeReleaseAnchor(
       hipSeries(trackedPersonFrames.keypoints as unknown as FrameKps[], trackedPersonFrames.scores as unknown as FrameScores[]),
-      Array.isArray(resolvedCalibration.perFrame) ? resolvedCalibration.perFrame : resolvedCalibration.pixelsPerYard,
+      Array.isArray(baseCalibration.perFrame) ? baseCalibration.perFrame : baseCalibration.pixelsPerYard,
     )
     // Event-anchored phases: snap (release anchor), break (hip heading change)
     // and catch (hands raised together) bound the windows; phases bounded by an
@@ -1226,7 +1227,7 @@ Deno.serve(async (req) => {
       .sort((a: any, b: any) => (a?.sequence_order || 0) - (b?.sequence_order || 0))
     const namedPhases = parsePhaseBreakdown(sortedPhases).map((p, i) => ({ ...sortedPhases[i], id: p.id, name: p.name }))
     const routeHips = hipSeries(trackedPersonFrames.keypoints as unknown as FrameKps[], trackedPersonFrames.scores as unknown as FrameScores[])
-    const ppySeries = Array.isArray(resolvedCalibration.perFrame) ? resolvedCalibration.perFrame : resolvedCalibration.pixelsPerYard
+    const ppySeries = Array.isArray(baseCalibration.perFrame) ? baseCalibration.perFrame : baseCalibration.pixelsPerYard
     const snap = snapEvent(releaseAnchor)
     const snapFrame = snap.detected ? snap.frame : 0
     const routeHasBreak = phaseRoles(namedPhases).hasBreak
@@ -1248,6 +1249,28 @@ Deno.serve(async (req) => {
           breakEvent,
         )
     const routeEvents: RouteEvents = { snap, break: breakEvent, catch: catchEvent }
+    const groundTruth = context.ground_truth && typeof context.ground_truth === 'object'
+      ? context.ground_truth as JsonRecord
+      : null
+    const expectedRouteDepthYards = typeof groundTruth?.expected_route_depth_yards === 'number'
+      && Number.isFinite(groundTruth.expected_route_depth_yards)
+      && groundTruth.expected_route_depth_yards > 0
+      ? groundTruth.expected_route_depth_yards
+      : null
+    const routeDepthCandidate = computeRouteDepthCalibration({
+      hips: routeHips,
+      snapEvent: snap,
+      breakEvent,
+      expectedRouteDepthYards,
+      cameraAngle: context.camera_angle || upload.camera_angle || '',
+    })
+    const { resolved: resolvedCalibration, audit: calibrationAudit } = prioritizeRouteDepthCalibration(
+      baseCalibration,
+      baseCalibrationAudit,
+      routeDepthCandidate,
+    )
+    logInfo('route_depth_calibration_assessed', { uploadId, candidate: routeDepthCandidate })
+    if (resolvedCalibration.source === 'route_depth') logCalibrationSource(resolvedCalibration)
     const anchoredPhases = anchorPhaseWindows(
       poseResult.frame_count,
       namedPhases,
@@ -1909,6 +1932,8 @@ function logCalibrationSource(calibration: ResolvedCalibration) {
 
   if (calibration.source === 'dynamic') {
     message = `Calibration source: dynamic (${goodLinePairs ?? 'unknown'} line pairs, ${pixelsPerYard !== null ? pixelsPerYard.toFixed(1) : 'n/a'} px/yard)`
+  } else if (calibration.source === 'route_depth') {
+    message = `Calibration source: route depth (${pixelsPerYard !== null ? pixelsPerYard.toFixed(1) : 'n/a'} px/yard from sideline snap-to-break hip displacement)`
   } else if (calibration.source === 'height_based') {
     message = `Calibration source: height-based ${calibration.perFrame ? 'per-frame' : 'single'} (${pixelsPerYard !== null ? pixelsPerYard.toFixed(1) : 'n/a'} px/yard median)`
   } else if (calibration.source === 'body_based') {

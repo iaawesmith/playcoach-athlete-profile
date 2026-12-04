@@ -295,7 +295,7 @@ export type RouteEvents = {
 }
 
 /** Centered moving average over valid points only; gaps stay null. */
-function smoothHips(hips: Array<Pt | null>, w = 5): Array<Pt | null> {
+export function smoothHips(hips: Array<Pt | null>, w = 5): Array<Pt | null> {
   const h = Math.floor(w / 2)
   return hips.map((p, i) => {
     if (!p) return null

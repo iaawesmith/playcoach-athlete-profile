@@ -8,7 +8,7 @@ interface GroundTruthComparisonProps {
 }
 
 const fmt = (v: number | null, digits = 2) => (v === null ? "—" : v.toFixed(digits));
-const SOURCE_LABEL: Record<string, string> = { dynamic: "Dynamic", body_based: "Body based", static: "Static", unknown: "Unknown", none: "None" };
+const SOURCE_LABEL: Record<string, string> = { dynamic: "Dynamic", route_depth: "Route depth", height_based: "Height based", body_based: "Body based", static: "Static", unknown: "Unknown", none: "None" };
 
 export function GroundTruthComparison({ clip, node, result }: GroundTruthComparisonProps) {
   const audit = result.calibrationAudit ?? null;
