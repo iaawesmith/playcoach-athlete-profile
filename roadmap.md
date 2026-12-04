@@ -1,7 +1,8 @@
 # Roadmap
 
 ## Slant scoring fixes (Dec 4)
-- [ ] Plant contact keys on the resolved side's ankle; gradable partial results renormalize over scored weight; tests; deploy analyzer.
+- [x] Plant contact keys on the resolved side's ankle; gradable partial results renormalize over scored weight; 216 tests pass; analyzer 66aa0c50 deployed.
+- [ ] Fresh Slant rerun to confirm Torso Angle at Break and the 73 aggregate live.
 
 ## Measurement quality gate (Dec 3)
 - [x] Gate clip-unreliable keypoints and missing plant contact; weight-based coverage, null/not-gradable result and re-film feedback, without partial renormalization.
