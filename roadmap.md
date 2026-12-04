@@ -3,16 +3,17 @@
 ## Route-distance pixels-per-yard calibration (Dec 4)
 - [x] Add snap-to-break route-depth scale ahead of height-based scale, with documented upfield/lateral geometry and existing fallbacks.
 - [x] Confirm original-frame coordinates after auto-zoom; test route-distance calibration and the no-break fallback without guessing Go's geometry.
-- [ ] Validate old/new scale and every mph metric across all ten clips against the coach's 8–12 mph range; report divergence without tuning targets, weights, nodes, plant detection or its threshold. Runs in progress on analyzer 1f1a958a.
+- [x] Complete ten sideline runs on analyzer 1f1a958a: route scales 116.794–383.549 px/yd; only 3 of 9 numeric mph values fall in 8–12. Report historical-before/live-after values, skipped In/Comeback, geometry assumptions and divergence without tuning.
+- [ ] Stored-data fingerprint remains mismatched: be25bf6d… / aggregate 30 vs approved fba7237f… / 94. Baseline unchanged; replacement requires user approval, and equivalence is not certified.
 
 ## Graded-window keypoint reliability (Dec 4)
 - [x] Scope reliability from snap through catch, or the last phase window without a catch; retain whole-clip diagnostics.
-- [ ] Test clean graded window/dead tail and tracking loss inside the graded window; verify Post grades and In remains not gradable.
-- [ ] Deploy analyzer, rerun all ten sideline clips, and report old whole-clip versus new graded-window verdicts.
+- [x] Tests cover dead tail, in-window loss and missed catch; fresh Post grades 95 and In is not gradable with null aggregate.
+- [x] Deploy analyzer and rerun all ten sideline clips; whole-clip/graded unreliable counts retained per run. Post 33→5; In 33→33; Cross 33→5 but not gradable due to missing plant contact.
 
 ## Slant scoring fixes (Dec 4)
 - [x] Plant contact keys on the resolved side's ankle; gradable partial results renormalize over scored weight; 216 tests pass; analyzer 66aa0c50 deployed.
-- [ ] Fresh Slant rerun to confirm Torso Angle at Break and the 73 aggregate live.
+- [x] Fresh Slant 3e1eb18a: Torso Angle at Break 162.68°, scored 100; aggregate 75 after route-depth calibration (not the earlier expected 73).
 
 ## Measurement quality gate (Dec 3)
 - [x] Gate clip-unreliable keypoints and missing plant contact; weight-based coverage, null/not-gradable result and re-film feedback, without partial renormalization.
