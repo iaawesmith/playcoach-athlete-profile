@@ -60,7 +60,7 @@ import { ANALYZER_BUILD } from './build.ts'
 import { groundTruthFromRun, type GroundTruthDistance } from './groundTruth.ts'
 import { noScaleSkip } from './scaleGate.ts'
 import { measurementFailure, gateStoredMeasurements, measurementCoverage, notGradableFeedback, gradedReliabilityWindow, summarizeKeypointConfidence } from './measurementQuality.ts'
-import { computeRouteDepthCalibration, prioritizeRouteDepthCalibration } from './routeDepthCalibration.ts'
+import { computeRouteDepthCalibration, prioritizeRouteDepthCalibration, selectedCalibrationMetadata } from './routeDepthCalibration.ts'
 
 const supabase = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -4275,6 +4275,7 @@ async function writeResults(
       feedback,
       result_data: {
         ...(Object.keys(cloudRunMetadata).length > 0 ? cloudRunMetadata : {}),
+        ...selectedCalibrationMetadata(calibrationAudit),
         result_status: scoreResult.result_status,
         failed_metrics: scoreResult.failed_metrics,
         log_data: logData,

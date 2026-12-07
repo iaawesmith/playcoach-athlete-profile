@@ -30,6 +30,14 @@ export type RouteDepthCalibrationAudit = {
 
 const ROUTE_SELECTION_RULE = 'first acceptable in priority order: dynamic > route_depth (sideline snap-to-break) > height_based (per_frame, then single) > body_width > static'
 
+/** Result summary reports the selected analyzer ruler, never the raw service estimate. */
+export function selectedCalibrationMetadata(audit: RouteDepthCalibrationAudit) {
+  return {
+    pixels_per_yard: audit.selected_ppy,
+    calibration_source: audit.selected_source,
+  }
+}
+
 /**
  * Sideline geometry: downfield travel projects primarily to horizontal image
  * motion. Use |breakHipX - snapHipX| / measured upfield depth. Vertical motion,

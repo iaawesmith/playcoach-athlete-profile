@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeRouteDepthCalibration, prioritizeRouteDepthCalibration, type RouteDepthCalibrationAudit, type RouteDepthResolvedCalibration } from '../../supabase/functions/analyze-athlete-video/routeDepthCalibration';
+import { computeRouteDepthCalibration, prioritizeRouteDepthCalibration, selectedCalibrationMetadata, type RouteDepthCalibrationAudit, type RouteDepthResolvedCalibration } from '../../supabase/functions/analyze-athlete-video/routeDepthCalibration';
 import type { RouteEvent } from '../../supabase/functions/analyze-athlete-video/segmentation';
 
 const snap: RouteEvent = { detected: true, frame: 2, start: 2, end: 2, confidence: 1, detail: {} };
@@ -28,6 +28,18 @@ function heightBase() {
 }
 
 describe('route-depth calibration', () => {
+  it('reports Wheel’s selected route ruler instead of the raw service body-width ruler', () => {
+    const audit = { ...heightBase().audit, selected_source: 'route_depth' as const, selected_ppy: 383.549 };
+    const result = { pixels_per_yard: 61.969, calibration_source: 'body_based', ...selectedCalibrationMetadata(audit) };
+    expect(result).toEqual({ pixels_per_yard: 383.549, calibration_source: 'route_depth' });
+  });
+
+  it('reports Go’s selected height fallback instead of its raw service estimate', () => {
+    const audit = { ...heightBase().audit, selected_ppy: 176.699 };
+    const result = { pixels_per_yard: 76.53, calibration_source: 'body_based', ...selectedCalibrationMetadata(audit) };
+    expect(result).toEqual({ pixels_per_yard: 176.699, calibration_source: 'height_based' });
+  });
+
   it('uses horizontal hip displacement divided by measured upfield depth', () => {
     const result = computeRouteDepthCalibration({ hips, snapEvent: snap, breakEvent, expectedRouteDepthYards: 4, cameraAngle: 'sideline' });
     expect(result).toMatchObject({ accepted: true, pixelsPerYard: 100, reason: 'route_depth_snap_to_break' });
