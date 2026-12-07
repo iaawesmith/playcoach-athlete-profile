@@ -100,7 +100,19 @@ export function gateStoredMeasurements<T extends QualityMetric>(metrics: T[], co
   })
 }
 
-export function measurementCoverage(metrics: QualityMetric[], threshold: number, renormalizeOnSkip = true) {
+/** Phases with active metrics where none scored; a route must never be graded on the parts that happened to work. */
+export function unmeasuredActivePhases(metrics: QualityMetric[], phases: Array<{ id: string; name: string }> = []) {
+  const byPhase = new Map<string, boolean>()
+  for (const metric of metrics.filter(m => m.active !== false)) {
+    const id = metric.keypoint_mapping?.phase_id
+    if (typeof id !== 'string' || !id) continue
+    const ok = metric.status === 'scored' && typeof metric.score === 'number' && Number.isFinite(metric.score)
+    byPhase.set(id, (byPhase.get(id) ?? false) || ok)
+  }
+  return [...byPhase].filter(([, ok]) => !ok).map(([id]) => ({ id, name: phases.find(p => p.id === id)?.name ?? id }))
+}
+
+export function measurementCoverage(metrics: QualityMetric[], threshold: number, renormalizeOnSkip = true, phases?: Array<{ id: string; name: string }>) {
   const active = metrics.filter(metric => metric.active !== false)
   const weight = (metric: QualityMetric) => typeof metric.weight === 'number' && Number.isFinite(metric.weight) && metric.weight > 0 ? metric.weight : 0
   const successful = active.filter(metric => metric.status === 'scored' && typeof metric.score === 'number' && Number.isFinite(metric.score))
@@ -110,14 +122,16 @@ export function measurementCoverage(metrics: QualityMetric[], threshold: number,
   const failedMetrics = active.filter(metric => !successful.includes(metric)).map(metric => ({
     name: metric.name, reason: metric.reason ?? metric.status ?? 'measurement_unavailable', weight: weight(metric),
   }))
-  const gradable = scoredWeight > 0 && scoredWeightPercent >= threshold
+  // Phase coverage applies when phases are supplied (the analyzer always supplies them).
+  const unmeasuredPhases = phases ? unmeasuredActivePhases(active, phases) : []
+  const gradable = scoredWeight > 0 && scoredWeightPercent >= threshold && unmeasuredPhases.length === 0
   // Below threshold: no aggregate at all. Above it, a failed measurement never costs points
   // when the node renormalizes over the weight that actually scored.
   const denominator = renormalizeOnSkip ? scoredWeight : activeWeight
   const aggregateScore = gradable
     ? Math.round(successful.reduce((sum, metric) => sum + Number(metric.score) * weight(metric), 0) / denominator)
     : null
-  return { activeWeight, scoredWeight, scoredWeightPercent, failedMetrics, aggregateScore, resultStatus: gradable ? 'gradable' as const : 'not_gradable' as const }
+  return { activeWeight, scoredWeight, scoredWeightPercent, failedMetrics, unmeasuredPhases, aggregateScore, resultStatus: gradable ? 'gradable' as const : 'not_gradable' as const }
 }
 
 export function notGradableFeedback(failed: Array<{ name: string; reason: string }>): string {

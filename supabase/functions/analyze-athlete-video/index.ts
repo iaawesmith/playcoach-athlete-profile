@@ -61,6 +61,7 @@ import { buildReferenceSpeedCheck, parseReferenceSpeeds } from './referenceSpeed
 import { ANALYZER_BUILD } from './build.ts'
 import { groundTruthFromRun, type GroundTruthDistance } from './groundTruth.ts'
 import { noScaleSkip } from './scaleGate.ts'
+import { isReleasePhaseName, releaseSamplingWindow } from './releaseSampling.ts'
 import { measurementFailure, gateStoredMeasurements, measurementCoverage, notGradableFeedback, gradedReliabilityWindow, summarizeKeypointConfidence } from './measurementQuality.ts'
 import { computeRouteDepthCalibration, prioritizeRouteDepthCalibration, selectedCalibrationMetadata } from './routeDepthCalibration.ts'
 import { applyGroundTruthEvents, compareRouteEvents, parseGroundTruthEvents } from './groundTruthEvents.ts'
@@ -2886,7 +2887,13 @@ async function calculateAllMetrics(
     
     switch (mapping.calculation_type) {
       case 'angle':
-        metricValue = calculateAngle(phaseFrames, personIndex, bilateralDecision.effectiveIndices, phaseScores, mapping.confidence_threshold || 0.70, bilateralDecision.side)
+        if (isReleasePhaseName(phaseNameById.get(mapping.phase_id))) {
+          // Release has no plant: sample the first driving steps after the snap.
+          const snap = anchoring?.routeEvents.snap
+          metricValue = calculateReleaseAngle(keypoints, scores, personIndex, bilateralDecision.effectiveIndices, mapping.confidence_threshold || 0.70, snap ? snap.frame : null)
+        } else {
+          metricValue = calculateAngle(phaseFrames, personIndex, bilateralDecision.effectiveIndices, phaseScores, mapping.confidence_threshold || 0.70, bilateralDecision.side)
+        }
         break
       case 'distance': {
         const phaseName = phaseNameById.get(mapping.phase_id) ?? ''
@@ -3223,6 +3230,43 @@ function calculateAngle(
       ankleDisplacementNormalized,
     },
   }
+}
+
+function medianJointAngle(valid: Array<{ frame: number; points: Point[] }>): number | null {
+  const angles: number[] = []
+  for (const { points: [p1, vertex, p2] } of valid) {
+    const v1 = [p1[0] - vertex[0], p1[1] - vertex[1]]
+    const v2 = [p2[0] - vertex[0], p2[1] - vertex[1]]
+    const mag1 = Math.sqrt(v1[0]**2 + v1[1]**2)
+    const mag2 = Math.sqrt(v2[0]**2 + v2[1]**2)
+    if (mag1 === 0 || mag2 === 0) continue
+    const dot = v1[0]*v2[0] + v1[1]*v2[1]
+    angles.push(Math.acos(Math.max(-1, Math.min(1, dot / (mag1 * mag2)))) * (180 / Math.PI))
+  }
+  return median(angles)
+}
+
+// RELEASE ANGLE: median over snap+2..snap+8 (absolute clip frames); never a plant search.
+function calculateReleaseAngle(
+  frames: VideoKeypoints, scores: VideoScores | undefined, personIdx: number,
+  indices: number[], threshold: number, snapFrame: number | null,
+): MetricValueResult {
+  const method = 'snap_anchored_window' as const
+  const window = releaseSamplingWindow(snapFrame, frames.length)
+  if (!window) return { value: null, reason: 'no_snap_event', detail: { method, snapFrame, window: null } }
+  const valid: Array<{ frame: number; points: Point[] }> = []
+  for (let f = window.start; f <= window.end; f++) {
+    const kps = frames[f]?.[personIdx]
+    if (!kps) continue
+    const personScores = scores?.[f]?.[personIdx]
+    const points = indices.map(i => kps[i])
+    if (indices.every((i, n) => isValidScoredPoint(points[n], personScores?.[i], scores ? threshold : undefined))) valid.push({ frame: f, points })
+  }
+  const detail = { method, snapFrame, window, indices, framesUsed: valid.map(v => v.frame) }
+  if (valid.length === 0) return { value: null, reason: 'insufficient_valid_frames', detail }
+  const value = medianJointAngle(valid)
+  if (value === null) return { value: null, reason: 'zero_magnitude_angle', detail }
+  return { value, detail }
 }
 
 // DISTANCE: Euclidean pixel distance converted to yards (median of mid-window frames)
@@ -3905,7 +3949,7 @@ function calculateAggregateScore(
   const confidenceHandling = nodeConfig.confidence_handling || 'skip'
   const minThreshold = nodeConfig.min_metrics_threshold ?? 50
   const renormalizeOnSkip = nodeConfig.scoring_renormalize_on_skip !== false
-  const coverage = measurementCoverage(active, minThreshold, renormalizeOnSkip)
+  const coverage = measurementCoverage(active, minThreshold, renormalizeOnSkip, parsePhaseBreakdown(nodeConfig.phase_breakdown))
   const scoring_config_applied = {
     confidence_handling: confidenceHandling as 'skip' | 'penalize' | 'flag_only',
     min_metrics_threshold: minThreshold,
@@ -3926,7 +3970,10 @@ function calculateAggregateScore(
       aggregate_score: null,
       result_status: 'not_gradable' as const,
       rejected: true,
-      reason: `Only ${coverage.scoredWeightPercent.toFixed(1)}% of active metric weight was measured; ${minThreshold}% required`,
+      reason: coverage.unmeasuredPhases.length > 0 && coverage.scoredWeightPercent >= minThreshold
+        ? coverage.unmeasuredPhases.map((p) => `phase_unmeasured:${p.name}`).join(', ')
+        : `Only ${coverage.scoredWeightPercent.toFixed(1)}% of active metric weight was measured; ${minThreshold}% required`,
+      unmeasured_active_phases: coverage.unmeasuredPhases,
       failed_metrics: coverage.failedMetrics,
       phase_scores: {},
       scoring_config_applied,

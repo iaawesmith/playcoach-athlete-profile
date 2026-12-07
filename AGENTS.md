@@ -28,3 +28,5 @@
 - Reference edits use `referenceCalibration.ts` to change only scale; preserve metadata, array order and hidden fallback settings to prevent scoring drift.
 - Phases expose names/weights/order/buffers; preserve hidden fields and archive complete Slant cues before hiding; archives are admin-only, never model evidence.
 - Keep pose aliases; setupGuide.ts is help/KB is Archive. Formatters render ratio %; static px/yd scales by clip height/1080.
+- Release-phase angle metrics (phase name contains "Release") sample snap+2..snap+8 via `releaseSampling.ts`, never the plant search (a release has no plant); break-phase plant sampling is unchanged.
+- A result is gradable only if every phase with active metrics has one scored metric (`unmeasuredActivePhases` in `measurementQuality.ts`, reason `phase_unmeasured:<phase>`), on top of the weight threshold, so a route is never graded on the parts that happened to work.

@@ -6,6 +6,7 @@ import * as scoring from '../../supabase/functions/analyze-athlete-video/scoring
 import * as segmentation from '../../supabase/functions/analyze-athlete-video/segmentation';
 import * as scaleGate from '../../supabase/functions/analyze-athlete-video/scaleGate';
 import * as measurementQuality from '../../supabase/functions/analyze-athlete-video/measurementQuality';
+import * as releaseSampling from '../../supabase/functions/analyze-athlete-video/releaseSampling';
 import { gateStoredMeasurements, gradedReliabilityWindow, measurementCoverage, notGradableFeedback, type QualityMetric } from '../../supabase/functions/analyze-athlete-video/measurementQuality';
 
 const metric = (name: string, weight: number, score: number): QualityMetric => ({ name, weight, score, status: 'scored', value: 150 });
@@ -17,7 +18,7 @@ function analyzerApi() {
   const functions = ast.statements.filter(ts.isFunctionDeclaration)
     .filter(statement => !['logInfo', 'logWarn', 'logError'].includes(statement.name?.text ?? ''))
     .map(statement => statement.getText(ast));
-  const dependencies = { ...quality, ...scoring, ...segmentation, ...scaleGate, ...measurementQuality };
+  const dependencies = { ...quality, ...scoring, ...segmentation, ...scaleGate, ...measurementQuality, ...releaseSampling };
   const compiled = ts.transpileModule([...functions,
     'const MIRROR_INDEX_BY_INDEX = buildMirrorIndexMap();',
     'function logInfo() {} function logWarn() {} function logError() {}',
