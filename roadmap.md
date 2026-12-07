@@ -1,5 +1,11 @@
 # Roadmap
 
+## Path-length speed and coach reference speeds (Dec 7)
+- [x] mph metrics sum frame-to-frame hip path, skip (not bridge) low-confidence frames and record skipped frames; net displacement and its mph kept in detail. Deceleration (built from the same speed math) follows.
+- [x] `reference_speeds` stored for the ten sideline clips; library runs report measured vs reference and delta in diagnostics, never scoring. Clips without references unchanged.
+- [x] 239 tests pass; analyzer 2c23ea42 deployed. Stored-data fingerprint now e6e04a15… / 80 (Release Speed 3.76→4.09) vs approved fba7237f… / 94; baseline unchanged.
+- [ ] Ten-clip run on 2c23ea42: in progress.
+
 ## Hand-labelled library event anchors (Dec 7)
 - [x] Add nullable library-only `ground_truth_events` (30 fps, stored-clip frame indices), populate the ten sideline clips, and carry labels into new library-run contexts without changing ordinary uploads.
 - [x] Keep detectors running; anchor used snap/break/catch windows and route-depth scale to labels, retain both breaks, and record detected/labelled/used frames plus deltas in diagnostics.
