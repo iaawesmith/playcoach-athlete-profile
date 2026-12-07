@@ -75,7 +75,7 @@ try {
   const base = join(analyzerRoot, "supabase/functions/analyze-athlete-video");
   const source = await readFile(join(base, "index.ts"), "utf8");
   const ast = ts.createSourceFile("index.ts", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const pure = new Set(["measurementWindow", "segmentation", "calibration", "quality", "scoring", "smoothing", "speedRetention", "scaleGate", "measurementQuality"]);
+  const pure = new Set(["measurementWindow", "segmentation", "calibration", "quality", "scoring", "smoothing", "speedRetention", "pathVelocity", "scaleGate", "measurementQuality"]);
   const chunks: string[] = [];
   for (const statement of ast.statements) {
     if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier)) {

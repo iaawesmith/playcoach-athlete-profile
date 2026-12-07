@@ -487,6 +487,7 @@ export type Database = {
           node_id: string | null
           notes: string
           people_in_video: string
+          reference_speeds: Json | null
           resolution: string | null
           route_direction: string
           start_yard_line: number | null
@@ -523,6 +524,7 @@ export type Database = {
           node_id?: string | null
           notes?: string
           people_in_video?: string
+          reference_speeds?: Json | null
           resolution?: string | null
           route_direction?: string
           start_yard_line?: number | null
@@ -558,6 +560,7 @@ export type Database = {
           node_id?: string | null
           notes?: string
           people_in_video?: string
+          reference_speeds?: Json | null
           resolution?: string | null
           route_direction?: string
           start_yard_line?: number | null

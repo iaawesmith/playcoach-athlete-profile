@@ -51,7 +51,7 @@ export function buildAnalysisLogReporting(log: AnalysisLogData, nodeMetrics: Key
       // Fixed per calculation type: the same constant the analyzer used.
       temporal_window: calculationType === "velocity" ? 0 : measurementFrames(calculationType) ?? metric.temporal_window,
       measurement_window: calculationType === "velocity"
-        ? `Phase window, ${frameCount ?? "not recorded"} frames; minimum 3 elapsed frames`
+        ? `Phase window, ${frameCount ?? "not recorded"} frames; path length, minimum 3 summed frame steps`
         : measurementDescription(calculationType),
       frames_used: frameCount,
       ...(metric.unit === "ratio" ? {

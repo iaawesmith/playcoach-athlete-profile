@@ -8,7 +8,7 @@ export type MeasurementWindow = { frames: number | null; description: string }
 export const MEASUREMENT_WINDOWS: Record<string, MeasurementWindow> = {
   angle: { frames: 5, description: "Phase midpoint ±2 frames" },
   distance: { frames: 5, description: "Phase midpoint ±2 frames (catch arrival ±2 for catch metrics)" },
-  velocity: { frames: 3, description: "Net displacement over the phase window; minimum 3 elapsed frames between first and last valid point" },
+  velocity: { frames: 3, description: "Path length over the phase window (summed frame-to-frame movement, low-confidence frames skipped, not bridged); minimum 3 summed frame steps" },
   acceleration: { frames: 5, description: "Velocity change across the phase, split at 2 frames (needs at least 5 frames)" },
   frame_delta: { frames: 10, description: "First 10 frames of the phase" },
   distance_variance: { frames: 10, description: "First 10 frames of the phase (needs at least 5)" },

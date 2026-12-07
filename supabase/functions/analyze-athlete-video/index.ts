@@ -56,6 +56,8 @@ import { scoreMetric, scoredDeviation, describeAgainstTarget, normalizeTargetDir
 import { ANON_NAME, costUsd, personalizeFeedback, resolveCoachModel, summarizeComparison, estimateComparison, validateCoachModel, type CoachModel, type ComparisonRun, type ResolvedCoachModel, type TokenPrice } from '../_shared/coachModel.ts'
 import { smoothKeypoints, type KeypointSmoothingSetting } from './smoothing.ts'
 import { computeSpeedRetention } from './speedRetention.ts'
+import { measurePathVelocity } from './pathVelocity.ts'
+import { buildReferenceSpeedCheck, parseReferenceSpeeds } from './referenceSpeeds.ts'
 import { ANALYZER_BUILD } from './build.ts'
 import { groundTruthFromRun, type GroundTruthDistance } from './groundTruth.ts'
 import { noScaleSkip } from './scaleGate.ts'
@@ -674,6 +676,8 @@ type RunDiagnostics = {
   raw_scores: VideoScores
   event_comparison: JsonRecord
   ground_truth_distance?: GroundTruthDistance | null
+  /** Library clips with coach reference speeds only; validation, never scoring. */
+  reference_speed_check?: ReturnType<typeof buildReferenceSpeedCheck>
 }
 
 async function sha256Hex(value: unknown): Promise<string> {
@@ -1484,6 +1488,14 @@ Deno.serve(async (req) => {
       releaseFrame: routeEvents.snap.detected ? routeEvents.snap.frame : null,
       fps: Number(poseResult.fps) || 30,
     })
+    // Library clips with coach-measured speeds: measured vs reference, diagnostics only.
+    if (isCalibrationLibraryRun) {
+      const { data: refClip, error: refError } = await supabase
+        .from('calibration_clips').select('reference_speeds').eq('id', context.calibration_clip_id as string).maybeSingle()
+      if (refError) logWarn('reference_speeds_unavailable', { uploadId, error: refError.message })
+      const refs = parseReferenceSpeeds(refClip?.reference_speeds)
+      if (refs) diagnostics.reference_speed_check = buildReferenceSpeedCheck(metricResults, refs)
+    }
     await writeResults(upload, nodeConfig, scoreResult, metricResults, errorResults, feedback, logData, cloudRunMetadata, calibrationAudit, diagnostics)
     logInfo('results_written', {
       uploadId,
@@ -3249,18 +3261,20 @@ function calculateDistance(
   }
 }
 
-// VELOCITY: net phase displacement / elapsed time → mph
-// Measures the net displacement of the keypoint midpoint between the first and
-// last confidence-valid frames across the WHOLE phase window. temporalWindow is
-// the minimum elapsed-frame span required; shorter spans are skipped instead of
-// letting a single frame-pair jump define the metric.
+// VELOCITY: path length / elapsed time → mph
+// Sums frame-to-frame displacement of the keypoint midpoint across the WHOLE
+// phase window (see pathVelocity.ts): distance travelled, not where the
+// athlete ended up, so direction changes no longer collapse the speed. Frames
+// below the confidence threshold are skipped, never bridged. temporalWindow is
+// the minimum number of summed frame steps required. Net displacement and the
+// speed it implies stay in detail for comparison only.
 function calculateVelocity(
   frames: VideoKeypoints, personIdx: number,
   indices: number[], temporalWindow: number, fps: number, calibration: ResolvedCalibration, fallbackBehavior: ReferenceFallbackBehavior,
   scores?: VideoScores, threshold?: number,
 ): MetricValueResult {
   const window = frames
-  const minElapsed = Math.max(2, temporalWindow)
+  const minSteps = Math.max(2, temporalWindow)
   if (window.length < 2) {
     return {
       value: null,
@@ -3270,68 +3284,53 @@ function calculateVelocity(
   }
 
   const calibrationDetail = getCalibrationMetricDetail(calibration)
-  const midpointAt = (f: number): Point | null => {
+  const points = window.map((_, f) => {
     const person = window[f]?.[personIdx]
-    if (!person) return null
-    return getMidpoint(person, indices, scores?.[f]?.[personIdx], threshold)
-  }
+    return person ? getMidpoint(person, indices, scores?.[f]?.[personIdx], threshold) : null
+  })
+  const m = measurePathVelocity(points, fps, minSteps)
 
-  let firstIdx = -1
-  let firstPos: Point | null = null
-  for (let f = 0; f < window.length; f++) {
-    const pos = midpointAt(f)
-    if (!pos) continue
-    firstIdx = f
-    firstPos = pos
-    break
-  }
-
-  let lastIdx = -1
-  let lastPos: Point | null = null
-  for (let f = window.length - 1; f > firstIdx; f--) {
-    const pos = midpointAt(f)
-    if (!pos) continue
-    lastIdx = f
-    lastPos = pos
-    break
-  }
-
-  if (firstPos === null || lastPos === null || lastIdx - firstIdx < minElapsed) {
+  if (!m.ok) {
     return {
       value: null,
       status: 'skipped',
       reason: 'insufficient_valid_frames',
       detail: {
         temporalWindow,
-        minElapsedFrames: minElapsed,
+        minCountedSteps: minSteps,
         indices,
         personIdx,
         actualWindow: window.length,
-        firstFrameIndex: firstIdx,
-        lastFrameIndex: lastIdx,
-        method: 'net_phase_displacement',
+        firstFrameIndex: m.firstFrameIndex,
+        lastFrameIndex: m.lastFrameIndex,
+        countedSteps: m.countedSteps,
+        skippedFrames: m.skippedFrames,
+        skippedFrameIndices: m.skippedFrameIndices,
+        method: 'path_length',
       },
     }
   }
 
-  const netDisplacementPixels = Math.sqrt(
-    (lastPos[0] - firstPos[0]) ** 2 + (lastPos[1] - firstPos[1]) ** 2
-  )
-  const elapsedFrames = lastIdx - firstIdx
-  const elapsedSeconds = elapsedFrames / fps
-  const pixelsPerSecond = elapsedSeconds > 0 ? netDisplacementPixels / elapsedSeconds : 0
-
+  const pixelsPerSecond = m.pathPixelsPerSecond
+  const netMph = pixelsPerSecondToMph(m.netPixelsPerSecond, calibration.pixelsPerYard)
   const baseDetail = {
     temporalWindow,
     indices,
     fps,
-    method: 'net_phase_displacement',
+    method: 'path_length',
     actualWindow: window.length,
-    firstFrameIndex: firstIdx,
-    lastFrameIndex: lastIdx,
-    elapsedFrames,
-    elapsedSeconds,
-    netDisplacementPixels,
+    firstFrameIndex: m.firstFrameIndex,
+    lastFrameIndex: m.lastFrameIndex,
+    countedSteps: m.countedSteps,
+    skippedFrames: m.skippedFrames,
+    skippedFrameIndices: m.skippedFrameIndices,
+    elapsedFrames: m.countedSteps,
+    elapsedSeconds: m.elapsedSeconds,
+    pathLengthPixels: m.pathLengthPixels,
+    netDisplacementPixels: m.netDisplacementPixels,
+    netElapsedSeconds: m.netElapsedSeconds,
+    pathToNetRatio: m.netDisplacementPixels > 0 ? m.pathLengthPixels / m.netDisplacementPixels : null,
+    netDisplacementMph: netMph === null ? null : Math.round(netMph * 100) / 100,
     rawPixelsPerSecond: pixelsPerSecond,
     pixelsPerYard: calibration.pixelsPerYard,
     ...calibrationDetail,

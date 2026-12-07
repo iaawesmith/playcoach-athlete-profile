@@ -29,6 +29,13 @@
       "when": 1796664233478,
       "tag": "0003_add_calibration_ground_truth_events",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796666037566,
+      "tag": "0004_add_calibration_reference_speeds",
+      "breakpoints": true
     }
   ]
 }
