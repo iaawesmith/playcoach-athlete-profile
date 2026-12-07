@@ -62,6 +62,7 @@ import { ANALYZER_BUILD } from './build.ts'
 import { groundTruthFromRun, type GroundTruthDistance } from './groundTruth.ts'
 import { noScaleSkip } from './scaleGate.ts'
 import { isReleasePhaseName, releaseSamplingWindow } from './releaseSampling.ts'
+import { leanFromVerticalDegrees, median as medianOf } from './leanFromVertical.ts'
 import { measurementFailure, gateStoredMeasurements, measurementCoverage, notGradableFeedback, gradedReliabilityWindow, summarizeKeypointConfidence } from './measurementQuality.ts'
 import { computeRouteDepthCalibration, prioritizeRouteDepthCalibration, selectedCalibrationMetadata } from './routeDepthCalibration.ts'
 import { applyGroundTruthEvents, compareRouteEvents, parseGroundTruthEvents } from './groundTruthEvents.ts'
@@ -2895,6 +2896,12 @@ async function calculateAllMetrics(
           metricValue = calculateAngle(phaseFrames, personIndex, bilateralDecision.effectiveIndices, phaseScores, mapping.confidence_threshold || 0.70, bilateralDecision.side)
         }
         break
+      case 'lean_from_vertical': {
+        // Shoulder midpoint (11,12) vs hip midpoint (23,24); not side-remapped.
+        const snap = anchoring?.routeEvents.snap
+        metricValue = calculateReleaseLean(keypoints, scores, personIndex, mapping.keypoint_indices, mapping.confidence_threshold || 0.70, snap ? snap.frame : null)
+        break
+      }
       case 'distance': {
         const phaseName = phaseNameById.get(mapping.phase_id) ?? ''
         if (/catch/i.test(phaseName)) {
@@ -3266,6 +3273,33 @@ function calculateReleaseAngle(
   if (valid.length === 0) return { value: null, reason: 'insufficient_valid_frames', detail }
   const value = medianJointAngle(valid)
   if (value === null) return { value: null, reason: 'zero_magnitude_angle', detail }
+  return { value, detail }
+}
+
+// LEAN FROM VERTICAL: median torso lean over snap+2..snap+8; indices [lShoulder, rShoulder, lHip, rHip].
+function calculateReleaseLean(
+  frames: VideoKeypoints, scores: VideoScores | undefined, personIdx: number,
+  indices: number[], threshold: number, snapFrame: number | null,
+): MetricValueResult {
+  const method = 'snap_anchored_window' as const
+  if (indices.length !== 4) return { value: null, reason: 'invalid_keypoint_count', detail: { method, indices } }
+  const window = releaseSamplingWindow(snapFrame, frames.length)
+  if (!window) return { value: null, reason: 'no_snap_event', detail: { method, snapFrame, window: null } }
+  const leans: number[] = []
+  const framesUsed: number[] = []
+  for (let f = window.start; f <= window.end; f++) {
+    const kps = frames[f]?.[personIdx]
+    if (!kps) continue
+    const personScores = scores?.[f]?.[personIdx]
+    const points = indices.map(i => kps[i])
+    if (!indices.every((i, n) => isValidScoredPoint(points[n], personScores?.[i], scores ? threshold : undefined))) continue
+    const lean = leanFromVerticalDegrees(points[0] as [number, number], points[1] as [number, number], points[2] as [number, number], points[3] as [number, number])
+    if (lean === null) continue
+    leans.push(lean); framesUsed.push(f)
+  }
+  const detail = { method, calculation: 'lean_from_vertical', snapFrame, window, indices, framesUsed, perFrameLean: leans.map(v => Math.round(v * 100) / 100) }
+  const value = medianOf(leans)
+  if (value === null) return { value: null, reason: 'insufficient_valid_frames', detail }
   return { value, detail }
 }
 

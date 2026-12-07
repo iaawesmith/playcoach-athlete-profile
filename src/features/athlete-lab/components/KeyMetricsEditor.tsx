@@ -40,6 +40,7 @@ const CALC_OPTIONS: { value: CalculationType; label: string; desc: string }[] = 
   { value: "frame_delta", label: "FRAME DELTA", desc: "Frames between two body position events. Temporal Window minimum: 10 frames." },
   { value: "distance_variance", label: "DISTANCE VARIANCE", desc: "Standard deviation of inter-keypoint distance across the temporal window. Low value = stable (e.g. composed hips during a cut). Requires 2 keypoints + Reference tab scale calibration. Temporal Window minimum: 5 frames." },
   { value: "speed_retention", label: "SPEED RETENTION", desc: "Calibrated speed in the 5 frames just before the next phase starts, divided by the peak 5-frame speed in this phase. Ratio 0 to 1+. Requires 1 or 2 keypoints (e.g. L/R hip)." },
+  { value: "lean_from_vertical", label: "LEAN FROM VERTICAL", desc: "Torso lean of the shoulder midpoint over the hip midpoint, measured from vertical. 0° = upright, larger = more forward lean. Requires 4 keypoints: L shoulder, R shoulder, L hip, R hip. Sampled snap+2 to snap+8." },
 ];
 
 const GROUP_NAMES: Record<string, string> = { body: "BODY", feet: "FEET", hands: "HANDS", face: "FACE" };
@@ -150,6 +151,10 @@ function getKeypointValidation(calcType: CalculationType | null, count: number):
       return count === 2
         ? { valid: true, message: "✓ Valid for Distance Variance" }
         : { valid: false, message: `⚠ Distance Variance requires exactly 2 keypoints — typically a bilateral pair such as L/R hip (${count} selected)` };
+    case "lean_from_vertical":
+      return count === 4
+        ? { valid: true, message: "✓ Valid for Lean From Vertical" }
+        : { valid: false, message: `⚠ Lean From Vertical requires 4 keypoints: both shoulders and both hips (${count} selected)` };
     default: {
       const _exhaustive: never = calcType;
       return { valid: false, message: `⚠ Unknown calculation type: ${String(_exhaustive)}` };

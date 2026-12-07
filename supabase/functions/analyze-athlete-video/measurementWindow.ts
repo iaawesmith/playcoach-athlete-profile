@@ -12,6 +12,7 @@ export const MEASUREMENT_WINDOWS: Record<string, MeasurementWindow> = {
   acceleration: { frames: 5, description: "Velocity change across the phase, split at 2 frames (needs at least 5 frames)" },
   frame_delta: { frames: 10, description: "First 10 frames of the phase" },
   distance_variance: { frames: 10, description: "First 10 frames of the phase (needs at least 5)" },
+  lean_from_vertical: { frames: 7, description: "Snap+2 through snap+8, median torso lean from vertical (shoulder midpoint vs hip midpoint; 0° = upright)" },
   speed_retention: { frames: 5, description: "5-frame average before the next phase ÷ peak 5-frame average in this phase before the next phase starts" },
 }
 
