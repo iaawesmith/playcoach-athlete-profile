@@ -1,5 +1,10 @@
 # Roadmap
 
+## Route-distance diagnosis and Wheel/Go proof (Dec 7)
+- [ ] Trace deployed runtime, library depth, selection, guards and metric ruler; report cause before code changes.
+- [ ] Fix only the confirmed defect; rerun Wheel and Go, report selected scale and all mph metrics without tuning.
+- [ ] Delete temporary test users and verify removal.
+
 ## Route-distance pixels-per-yard calibration (Dec 4)
 - [x] Add snap-to-break route-depth scale ahead of height-based scale, with documented upfield/lateral geometry and existing fallbacks.
 - [x] Confirm original-frame coordinates after auto-zoom; test route-distance calibration and the no-break fallback without guessing Go's geometry.
