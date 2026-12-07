@@ -61,6 +61,7 @@ import { groundTruthFromRun, type GroundTruthDistance } from './groundTruth.ts'
 import { noScaleSkip } from './scaleGate.ts'
 import { measurementFailure, gateStoredMeasurements, measurementCoverage, notGradableFeedback, gradedReliabilityWindow, summarizeKeypointConfidence } from './measurementQuality.ts'
 import { computeRouteDepthCalibration, prioritizeRouteDepthCalibration, selectedCalibrationMetadata } from './routeDepthCalibration.ts'
+import { applyGroundTruthEvents, compareRouteEvents, parseGroundTruthEvents } from './groundTruthEvents.ts'
 
 const supabase = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -393,6 +394,7 @@ type PipelineLogData = {
     most_common_issue?: string
     release_anchor?: ReleaseAnchor
     route_events?: RouteEvents
+    route_event_comparison?: JsonRecord
     decode?: DecodeSummary
     phase_anchoring?: Array<{ phase: string; role: string; depends_on: string[]; missing_event: string | null; start: number | null; end: number | null; derivation: string }>
     phase_windows?: Array<{
@@ -670,6 +672,7 @@ type RunDiagnostics = {
   }
   raw_keypoints: VideoKeypoints
   raw_scores: VideoScores
+  event_comparison: JsonRecord
   ground_truth_distance?: GroundTruthDistance | null
 }
 
@@ -701,6 +704,7 @@ async function buildRunDiagnostics(input: {
   errorDetectionLog: unknown
   scoreResult: any
   llm: LlmDiagnostics
+  eventComparison: JsonRecord
 }): Promise<RunDiagnostics> {
   const {
     poseResult,
@@ -715,6 +719,7 @@ async function buildRunDiagnostics(input: {
     errorDetectionLog,
     scoreResult,
     llm,
+    eventComparison,
   } = input
 
   const heightCandidate = Array.isArray(calibrationAudit.candidates)
@@ -830,6 +835,7 @@ async function buildRunDiagnostics(input: {
     },
     raw_keypoints: trackedKeypoints,
     raw_scores: trackedScores,
+    event_comparison: eventComparison,
   }
 }
 
@@ -1248,7 +1254,20 @@ Deno.serve(async (req) => {
           snapFrame,
           breakEvent,
         )
-    const routeEvents: RouteEvents = { snap, break: breakEvent, catch: catchEvent }
+    const detectedRouteEvents: RouteEvents = { snap, break: breakEvent, catch: catchEvent }
+    const isCalibrationLibraryRun = context.source === 'calibration_library' && typeof context.calibration_clip_id === 'string'
+    const groundTruthEventLabels = isCalibrationLibraryRun
+      ? parseGroundTruthEvents(context.ground_truth_events, poseResult.frame_count)
+      : null
+    if (context.ground_truth_events != null && !groundTruthEventLabels) {
+      logWarn('ground_truth_events_ignored', { uploadId, reason: 'invalid_or_out_of_range_labels' })
+    }
+    // Only a valid library label block replaces the events used downstream.
+    // Detection above always runs on the original detector-only inputs.
+    const routeEvents = groundTruthEventLabels
+      ? applyGroundTruthEvents(groundTruthEventLabels, detectedRouteEvents, routeHasBreak, context.catch_included !== false)
+      : detectedRouteEvents
+    const routeEventComparison = compareRouteEvents(detectedRouteEvents, routeEvents, groundTruthEventLabels)
     const groundTruth = context.ground_truth && typeof context.ground_truth === 'object'
       ? context.ground_truth as JsonRecord
       : null
@@ -1259,8 +1278,8 @@ Deno.serve(async (req) => {
       : null
     const routeDepthCandidate = computeRouteDepthCalibration({
       hips: routeHips,
-      snapEvent: snap,
-      breakEvent,
+      snapEvent: routeEvents.snap,
+      breakEvent: routeEvents.break,
       expectedRouteDepthYards,
       cameraAngle: context.camera_angle || upload.camera_angle || '',
     })
@@ -1280,7 +1299,7 @@ Deno.serve(async (req) => {
     const phaseWindows: Record<string, { start: number; end: number }> = {}
     for (const ap of anchoredPhases) if (ap.window) phaseWindows[ap.id] = ap.window
     logInfo('release_anchor', { uploadId, ...releaseAnchor })
-    logInfo('route_events', { uploadId, routeEvents, anchoredPhases })
+    logInfo('route_events', { uploadId, routeEvents, detectedRouteEvents, routeEventComparison, anchoredPhases })
     const fallbackPhases = anchoredPhases.filter((ap) => ap.derivation === 'proportional fallback (break not detected)')
     if (fallbackPhases.length) {
       logData.preflight.checks.push({
@@ -1291,6 +1310,7 @@ Deno.serve(async (req) => {
     }
     if (poseLog) {
       poseLog.route_events = routeEvents
+      poseLog.route_event_comparison = routeEventComparison
       poseLog.decode = decodeSummary(poseResult)
       poseLog.phase_anchoring = anchoredPhases.map((ap) => ({
         phase: ap.name, role: ap.role, depends_on: ap.depends_on, missing_event: ap.missing_event,
@@ -1306,7 +1326,7 @@ Deno.serve(async (req) => {
       poseLog.phase_windows = poseLog.phase_windows.map((pw) => missingByName.has(pw.phase)
         ? { ...pw, start: -1, end: -1, frame_count: 0, percent: 0, not_measured: missingByName.get(pw.phase) ? `event_not_detected:${missingByName.get(pw.phase)}` : 'no_window' }
         : { ...pw, derivation: anchoredPhases.find((ap) => ap.name === pw.phase)?.derivation })
-      const reliabilityWindow = gradedReliabilityWindow(poseResult.frame_count, phaseWindows, snap, catchEvent)
+      const reliabilityWindow = gradedReliabilityWindow(poseResult.frame_count, phaseWindows, routeEvents.snap, routeEvents.catch)
       if (reliabilityWindow) {
         poseLog.keypoint_confidence = summarizeKeypointConfidence(
           trackedScores.slice(reliabilityWindow.start, reliabilityWindow.end + 1).map(frame => [frame?.[targetPersonIndex] ?? []]),
@@ -1454,13 +1474,14 @@ Deno.serve(async (req) => {
       errorDetectionLog: logData.error_detection ?? [],
       scoreResult,
       llm: llmDiagnostics,
+      eventComparison: routeEventComparison,
     })
     // Library runs only: display-only distance check against the clip's yard lines.
     diagnostics.ground_truth_distance = groundTruthFromRun({
       context,
       perFrame: diagnostics.per_frame as any[],
       phaseWindows: (poseLog?.phase_windows ?? []).map((w) => ({ phase: w.phase, start: w.start, end: w.end })),
-      releaseFrame: poseLog.release_anchor?.applied ? poseLog.release_anchor.frame : null,
+      releaseFrame: routeEvents.snap.detected ? routeEvents.snap.frame : null,
       fps: Number(poseResult.fps) || 30,
     })
     await writeResults(upload, nodeConfig, scoreResult, metricResults, errorResults, feedback, logData, cloudRunMetadata, calibrationAudit, diagnostics)

@@ -6,7 +6,7 @@ const clip: CalibrationClip = {
   ...EMPTY_CLIP_METADATA, id: "clip-1", storage_path: "calibration-library/clip.mp4",
   title: "Slant", notes: "Contested catch", duration_seconds: 2.27, catch_status: "partial",
   route_direction: "straight", athlete_height: 69, athlete_wingspan: null,
-  expected_route_depth_yards: null, archived: false, created_at: "2026-10-20", run_count: 0, node: null,
+  expected_route_depth_yards: null, ground_truth_events: null, archived: false, created_at: "2026-10-20", run_count: 0, node: null,
 };
 
 describe("library run provenance", () => {

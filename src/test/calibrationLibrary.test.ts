@@ -22,10 +22,12 @@ describe("calibration library rules", () => {
   });
 
   it("tags library runs with source and clip id", () => {
-    const tag = buildLibraryRunTag({ id: "clip-1", start_yard_line: 25, break_yard_line: 30, expected_calibration_source: "dynamic", depth_metric_key: "Route Depth" });
+    const groundTruthEvents = { snap: 37, breaks: [80, 110], catch: 182 };
+    const tag = buildLibraryRunTag({ id: "clip-1", start_yard_line: 25, break_yard_line: 30, expected_calibration_source: "dynamic", depth_metric_key: "Route Depth", ground_truth_events: groundTruthEvents });
     expect(tag.source).toBe("calibration_library");
     expect(tag.calibration_clip_id).toBe("clip-1");
     expect(tag.ground_truth.expected_route_depth_yards).toBe(5);
+    expect(tag.ground_truth_events).toEqual(groundTruthEvents);
     expect(isLibraryRun({ ...tag })).toBe(true);
     expect(isLibraryRun({ camera_angle: "sideline" })).toBe(false);
   });

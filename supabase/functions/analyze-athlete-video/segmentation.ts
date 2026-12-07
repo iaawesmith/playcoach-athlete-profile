@@ -290,8 +290,10 @@ export type RouteEventName = 'snap' | 'break' | 'catch'
 
 export type RouteEvents = {
   snap: RouteEvent
-  break: RouteEvent | null // null = this route has no break phase
+  break: RouteEvent | null // primary break; null = this route has no break phase
   catch: RouteEvent | null // null = clip has no catch (catch_included false)
+  /** Ordered hand-labelled breaks for library runs; `break` is the last/primary one. */
+  breaks?: RouteEvent[]
 }
 
 /** Centered moving average over valid points only; gaps stay null. */

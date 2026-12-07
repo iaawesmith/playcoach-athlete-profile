@@ -86,6 +86,7 @@ const clip: CalibrationClip = {
   start_yard_line: 0,
   break_yard_line: 5,
   expected_route_depth_yards: 5,
+  ground_truth_events: { snap: 10, breaks: [46], catch: 87 },
   expected_calibration_source: "body_based",
   hand_timed_splits: "",
   camera_setup: "tripod",
@@ -149,7 +150,7 @@ describe("buildDiagnosticExport", () => {
     expect(doc.input).toMatchObject({ library_clip_id: "clip-1", library_clip_title: "Slant – Indoor Diagonal – 4K30" });
     expect(doc.input).toMatchObject({ overrides: [{ field: "athlete_height", clip_value: 69, run_value: 70 }] });
     expect(doc.input).toMatchObject({
-      ground_truth_snapshot: { start_yard_line: 0, break_yard_line: 5, expected_route_depth_yards: 5, depth_metric_key: "Hands Extension at Catch" },
+      ground_truth_snapshot: { start_yard_line: 0, break_yard_line: 5, expected_route_depth_yards: 5, depth_metric_key: "Hands Extension at Catch", ground_truth_events: { snap: 10, breaks: [46], catch: 87 } },
     });
   });
 

@@ -481,6 +481,7 @@ export type Database = {
           expected_route_depth_yards: number | null
           file_size_bytes: number | null
           fps: number | null
+          ground_truth_events: Json | null
           hand_timed_splits: string
           id: string
           node_id: string | null
@@ -516,6 +517,7 @@ export type Database = {
           expected_route_depth_yards?: never
           file_size_bytes?: number | null
           fps?: number | null
+          ground_truth_events?: Json | null
           hand_timed_splits?: string
           id?: string
           node_id?: string | null
@@ -550,6 +552,7 @@ export type Database = {
           expected_route_depth_yards?: never
           file_size_bytes?: number | null
           fps?: number | null
+          ground_truth_events?: Json | null
           hand_timed_splits?: string
           id?: string
           node_id?: string | null

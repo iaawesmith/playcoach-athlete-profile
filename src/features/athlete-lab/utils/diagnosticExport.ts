@@ -120,6 +120,7 @@ export function buildDiagnosticExport(input: DiagnosticExportInput): JsonRecord 
         yard_lines_visible: clip.yard_lines_visible,
         yard_line_notes: clip.yard_line_notes,
         hand_timed_splits: clip.hand_timed_splits,
+        ground_truth_events: clip.ground_truth_events,
       }
     : null;
 
@@ -190,6 +191,7 @@ export function buildDiagnosticExport(input: DiagnosticExportInput): JsonRecord 
     per_frame: markSeams(normalizePerFrame(diagnostics ? asArray(diagnostics.per_frame) : null, service), seams) ?? NOT_RECORDED,
     frame_source_seams: seams ?? NOT_RECORDED,
     ground_truth_distance: diagnostics ? present(asRecord(diagnostics.ground_truth_distance)) : NOT_RECORDED,
+    route_event_comparison: diagnostics ? present(asRecord(diagnostics.event_comparison)) : NOT_RECORDED,
     release_anchor: (poseLog ? asRecord(poseLog.release_anchor) : null) ?? NOT_RECORDED,
     // Keypoint smoothing window — separate from each metric's measurement window (metrics[].temporal_window).
     temporal_smoothing: (poseLog ? asRecord(poseLog.temporal_smoothing) : null) ?? NOT_RECORDED,

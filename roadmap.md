@@ -1,5 +1,11 @@
 # Roadmap
 
+## Hand-labelled library event anchors (Dec 7)
+- [x] Add nullable library-only `ground_truth_events` (30 fps, stored-clip frame indices), populate the ten sideline clips, and carry labels into new library-run contexts without changing ordinary uploads.
+- [x] Keep detectors running; anchor used snap/break/catch windows and route-depth scale to labels, retain both breaks, and record detected/labelled/used frames plus deltas in diagnostics.
+- [x] Add focused regression tests and verify existing analyzer tests/build without changing targets, tolerances, weights, node metrics, or plant thresholds. 232 tests/typecheck/build OK; approved Slant fingerprint remains unreplaced and still mismatches from pre-existing drift (current ae2c074a…/77).
+- [ ] Deploy analyzer; run Wheel, In and Cross; report used/detected events, ruler, score/status and every metric; delete and verify removal of the temporary test account.
+
 ## Route-distance diagnosis and Wheel/Go proof (Dec 7)
 - [x] Trace deployed runtime, depth, guards and metric ruler; route_depth already selected/used. Reported raw service ruler caused the apparent no-effect; cause reported before edits.
 - [x] Correct result summary only; fresh build 9468a527 / pose 15f89e4: Wheel 383.549 route_depth, 0.59 mph / 48; Go 176.699 height_based, 7.04 and 4.69 mph / 68. Speeds remain inaccurate; no tuning.
