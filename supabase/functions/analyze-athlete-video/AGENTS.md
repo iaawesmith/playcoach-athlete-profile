@@ -1,0 +1,2 @@
+- Release-phase angle metrics (phase name contains "Release") sample snap+2..snap+8 via `releaseSampling.ts`, never the plant search (a release has no plant); break-phase plant sampling is unchanged.
+- A result is gradable only if every phase with active metrics has one scored metric (`unmeasuredActivePhases` in `measurementQuality.ts`, reason `phase_unmeasured:<phase>`), on top of the weight threshold, so a route is never graded on the parts that happened to work.
