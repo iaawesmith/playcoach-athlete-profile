@@ -1,9 +1,9 @@
 # Roadmap
 
 ## Route-distance diagnosis and Wheel/Go proof (Dec 7)
-- [ ] Trace deployed runtime, library depth, selection, guards and metric ruler; report cause before code changes.
-- [ ] Fix only the confirmed defect; rerun Wheel and Go, report selected scale and all mph metrics without tuning.
-- [ ] Delete temporary test users and verify removal.
+- [x] Trace deployed runtime, depth, guards and metric ruler; route_depth already selected/used. Reported raw service ruler caused the apparent no-effect; cause reported before edits.
+- [x] Correct result summary only; fresh build 9468a527 / pose 15f89e4: Wheel 383.549 route_depth, 0.59 mph / 48; Go 176.699 height_based, 7.04 and 4.69 mph / 68. Speeds remain inaccurate; no tuning.
+- [x] Delete exact temporary test account; verify current and previous temporary accounts absent (count 0); remove one-use cleanup function.
 
 ## Route-distance pixels-per-yard calibration (Dec 4)
 - [x] Add snap-to-break route-depth scale ahead of height-based scale, with documented upfield/lateral geometry and existing fallbacks.
