@@ -4,7 +4,7 @@
 - [x] Add nullable library-only `ground_truth_events` (30 fps, stored-clip frame indices), populate the ten sideline clips, and carry labels into new library-run contexts without changing ordinary uploads.
 - [x] Keep detectors running; anchor used snap/break/catch windows and route-depth scale to labels, retain both breaks, and record detected/labelled/used frames plus deltas in diagnostics.
 - [x] Add focused regression tests and verify existing analyzer tests/build without changing targets, tolerances, weights, node metrics, or plant thresholds. 232 tests/typecheck/build OK; approved Slant fingerprint remains unreplaced and still mismatches from pre-existing drift (current ae2c074a…/77).
-- [ ] Deploy analyzer; run Wheel, In and Cross; report used/detected events, ruler, score/status and every metric; delete and verify removal of the temporary test account.
+- [x] Deployed 0148aa7a; Wheel 58 (140.993 route_depth), In 81 gradable (164.05), Cross 81 (172.215, plant contact not detected at labelled break 44). Temporary account deleted, count 0.
 
 ## Route-distance diagnosis and Wheel/Go proof (Dec 7)
 - [x] Trace deployed runtime, depth, guards and metric ruler; route_depth already selected/used. Reported raw service ruler caused the apparent no-effect; cause reported before edits.
