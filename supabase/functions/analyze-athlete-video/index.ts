@@ -3199,7 +3199,7 @@ function calculateAngle(
   const sided = indices.find(i => i >= 11 && i <= 32)
   const plantSide: 'left' | 'right' = side ?? (sided !== undefined && sided % 2 === 0 ? 'right' : 'left')
   const plantContact = findPlantContactFrame(frames, scores, personIdx, plantSide, threshold)
-  const plantContactRejected = plantContact !== null && plantContact.displacementPx > 5.0
+  const plantContactRejected = plantContact !== null && plantContact.displacementPx > 7.0
   const plantContactUsable = plantContact !== null && !plantContactRejected
   let valid = plantContactUsable
     ? collectFramesAround(frames, scores, personIdx, indices, threshold, plantContact.frame)

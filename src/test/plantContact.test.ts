@@ -95,7 +95,7 @@ describe("plant-contact angle sampling", () => {
       .not.toContainEqual({ metric: "Break Angle", reason: "plant_contact_not_detected" });
   });
 
-  it("rejects a minimum displacement above 5 px, uses mid-window frames, and flags the metric", () => {
+  it("rejects a minimum displacement above 7 px, uses mid-window frames, and flags the metric", () => {
     const frames = makeFrames(10);
     const result = api.calculateAngle(frames, 0, indices, makeScores(frames), 0.7);
 
@@ -109,6 +109,12 @@ describe("plant-contact angle sampling", () => {
     });
     expect(api.buildConfidenceFlags([{ name: "Break Angle", status: "scored", detail: result.detail }], []))
       .toContainEqual({ metric: "Break Angle", reason: "plant_contact_not_detected" });
+  });
+  it("accepts a 6 px minimum (turning break) and rejects 8 px under the 7 px threshold", () => {
+    const six = makeFrames(6);
+    expect(api.calculateAngle(six, 0, indices, makeScores(six), 0.7).detail).toMatchObject({ method: "plant_contact", ankleDisplacementPx: 6 });
+    const eight = makeFrames(8);
+    expect(api.calculateAngle(eight, 0, indices, makeScores(eight), 0.7).detail).toMatchObject({ method: "mid_window_plant_not_found", ankleDisplacementPx: 8 });
   });
   it("keys a shoulder-hip-knee metric on the resolved side's ankle, never the knee", () => {
     const frames = Array.from({ length: 11 }, (_, frame) => {
