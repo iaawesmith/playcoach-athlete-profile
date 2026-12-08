@@ -62,6 +62,7 @@ import { ANALYZER_BUILD } from './build.ts'
 import { groundTruthFromRun, type GroundTruthDistance } from './groundTruth.ts'
 import { noScaleSkip } from './scaleGate.ts'
 import { isReleasePhaseName, releaseSamplingWindow } from './releaseSampling.ts'
+import { breakSharpness, pathStraightness } from './routeShape.ts'
 import { leanFromVerticalDegrees, median as medianOf } from './leanFromVertical.ts'
 import { measurementFailure, gateStoredMeasurements, measurementCoverage, notGradableFeedback, gradedReliabilityWindow, summarizeKeypointConfidence } from './measurementQuality.ts'
 import { computeRouteDepthCalibration, prioritizeRouteDepthCalibration, selectedCalibrationMetadata } from './routeDepthCalibration.ts'
@@ -2982,6 +2983,27 @@ async function calculateAllMetrics(
           ? calibration.perFrame[f]
           : calibration.pixelsPerYard)
         metricValue = computeSpeedRetention({ hip, scale, fps, phase: window, nextPhaseStart: nextStart, peakEnd: nextStart - 1, windowFrames: measurementFrames('speed_retention') ?? 5 }) as MetricValueResult
+        break
+      }
+      case 'break_sharpness':
+      case 'path_straightness': {
+        // Scale-free: smoothed hip midpoint in pixels, never converted to yards.
+        const threshold = mapping.confidence_threshold || 0.70
+        const hip = keypoints.map((frame, f) => {
+          const person = frame?.[personIndex]
+          return person ? getMidpoint(person, mapping.keypoint_indices, scores[f]?.[personIndex], threshold) : null
+        })
+        if (mapping.calculation_type === 'break_sharpness') {
+          // Anchor on the break already used for segmentation (hand-labelled on library clips).
+          const brk = anchoring?.routeEvents.break
+          const r = breakSharpness(hip, brk ? brk.frame : null)
+          metricValue = r.ok
+            ? { value: r.frames, detail: { ...r.detail, breakSource: brk?.method ?? null } }
+            : { value: null, status: r.reason === 'no_break_event' ? 'skipped' : undefined, reason: r.reason, detail: r.detail }
+        } else {
+          const r = pathStraightness(hip, window)
+          metricValue = r.ok ? { value: r.ratio, detail: r.detail } : { value: null, reason: r.reason, detail: r.detail }
+        }
         break
       }
       case 'distance_variance':
