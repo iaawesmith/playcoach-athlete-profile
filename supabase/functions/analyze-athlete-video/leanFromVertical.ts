@@ -33,7 +33,10 @@ export function signedLeanDegrees(
 }
 
 /** Fixed guard settings (not fitted to any clip): a pair narrower than this share of its clip-typical width is collapsed. */
-export const SIDE_COLLAPSE_MIN_FRACTION = 0.4
+export const SIDE_COLLAPSE_MIN_FRACTION = 0.6
+/** Release window may extend forward one frame at a time, up to snap+14, until this many clean frames survive. */
+export const RELEASE_MIN_CLEAN_FRAMES = 3
+export const RELEASE_MAX_EXTENSION_OFFSET = 14
 
 export interface PairOrientation { typical: number; sign: 1 | -1 }
 

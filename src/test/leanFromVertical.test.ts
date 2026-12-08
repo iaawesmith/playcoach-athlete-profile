@@ -29,7 +29,7 @@ describe("signedLeanDegrees", () => {
 describe("side-collapse guard", () => {
   const o = pairOrientation([35, 36, 34, 33, 37])!;
   it("keeps a stable pair", () => { expect(sideCollapseCheck(34, o)).toBeNull(); });
-  it("rejects a collapsed pair below 40% of the clip width", () => { expect(sideCollapseCheck(5, o)).toBe("separation_below_floor"); });
+  it("rejects a pair below 60% of the clip width", () => { expect(sideCollapseCheck(20, o)).toBe("separation_below_floor"); });
   it("rejects a sign flip", () => { expect(sideCollapseCheck(-7.8, o)).toBe("orientation_flipped"); });
   it("needs a non-zero orientation", () => { expect(pairOrientation([])).toBeNull(); });
 });

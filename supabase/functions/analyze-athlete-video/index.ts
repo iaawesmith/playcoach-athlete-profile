@@ -63,7 +63,7 @@ import { groundTruthFromRun, type GroundTruthDistance } from './groundTruth.ts'
 import { noScaleSkip } from './scaleGate.ts'
 import { isReleasePhaseName, releaseSamplingWindow } from './releaseSampling.ts'
 import { breakSharpness, pathStraightness } from './routeShape.ts'
-import { signedLeanDegrees, median as medianOf, pairOrientation, sideCollapseCheck, SIDE_COLLAPSE_MIN_FRACTION } from './leanFromVertical.ts'
+import { signedLeanDegrees, median as medianOf, pairOrientation, sideCollapseCheck, SIDE_COLLAPSE_MIN_FRACTION, RELEASE_MIN_CLEAN_FRAMES, RELEASE_MAX_EXTENSION_OFFSET } from './leanFromVertical.ts'
 import { measurementFailure, gateStoredMeasurements, measurementCoverage, measurementCoverageReason, notGradableFeedback, gradedReliabilityWindow, summarizeKeypointConfidence } from './measurementQuality.ts'
 import { computeRouteDepthCalibration, prioritizeRouteDepthCalibration, selectedCalibrationMetadata } from './routeDepthCalibration.ts'
 import { applyGroundTruthEvents, compareRouteEvents, parseGroundTruthEvents } from './groundTruthEvents.ts'
@@ -3364,7 +3364,10 @@ function calculateReleaseLean(
   const perFrame: Array<{ frame: number; shoulderSepPx: number | null; hipSepPx: number | null; lean: number | null; rejected: string | null }> = []
   const rejectedFrames: Array<{ frame: number; reason: string }> = []
   const r2 = (v: number) => Math.round(v * 100) / 100
-  for (let f = window.start; f <= window.end; f++) {
+  const extensionCap = Math.min(frames.length - 1, (snapFrame as number) + RELEASE_MAX_EXTENSION_OFFSET)
+  let lastFrame = window.end
+  for (let f = window.start; f <= window.end || (leans.length < RELEASE_MIN_CLEAN_FRAMES && f <= extensionCap); f++) {
+    lastFrame = f
     const p = validPoints(f)
     if (!p) { rejectedFrames.push({ frame: f, reason: 'low_confidence_or_missing' }); perFrame.push({ frame: f, shoulderSepPx: null, hipSepPx: null, lean: null, rejected: 'low_confidence_or_missing' }); continue }
     const sSep = p[1][0] - p[0][0]
@@ -3373,12 +3376,14 @@ function calculateReleaseLean(
     const sBad = sideCollapseCheck(sSep, shoulderOrientation)
     const hBad = sideCollapseCheck(hSep, hipOrientation)
     const reason = sBad ? `shoulders_${sBad}` : hBad ? `hips_${hBad}` : lean === null ? 'zero_length_torso' : null
-    perFrame.push({ frame: f, shoulderSepPx: r2(sSep), hipSepPx: r2(hSep), lean: lean === null ? null : r2(lean), rejected: reason })
+    perFrame.push({ frame: f, shoulderSepPx: r2(sSep), hipSepPx: r2(hSep), shoulderFraction: r2(Math.abs(sSep) / shoulderOrientation.typical), hipFraction: r2(Math.abs(hSep) / hipOrientation.typical), lean: lean === null ? null : r2(lean), rejected: reason })
     if (reason) { rejectedFrames.push({ frame: f, reason }); continue }
     leans.push(lean as number); framesUsed.push(f)
   }
-  const detail = { ...baseDetail, framesUsed, perFrameLean: leans.map(r2), perFrame, rejectedFrames, framesDropped: rejectedFrames.length }
+  const finalWindow = { start: window.start, end: Math.max(window.end, lastFrame) }
+  const detail = { ...baseDetail, finalWindow, extendedBy: finalWindow.end - window.end, minCleanFrames: RELEASE_MIN_CLEAN_FRAMES, maxEndFrame: extensionCap, framesUsed, perFrameLean: leans.map(r2), perFrame, rejectedFrames, framesDropped: rejectedFrames.length }
   if (leans.length === 0) return { value: null, reason: 'all_window_frames_rejected', detail }
+  if (leans.length < RELEASE_MIN_CLEAN_FRAMES) return { value: null, reason: `insufficient_clean_frames:${leans.length} of ${RELEASE_MIN_CLEAN_FRAMES} by snap+${RELEASE_MAX_EXTENSION_OFFSET}`, detail }
   const value = medianOf(leans)
   if (value === null) return { value: null, reason: 'insufficient_valid_frames', detail }
   return { value, detail }
