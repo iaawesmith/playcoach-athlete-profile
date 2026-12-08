@@ -2,8 +2,9 @@
 
 ## Step-count break validation (Dec 8)
 - [x] Add coach break_steps for ten sideline clips, post-snap alternating ankle-minimum detection and labelled-versus-step diagnostics; preserve label priority and ordinary upload detector behavior.
-- [ ] Test/deploy and run all ten; report complete strike lists, resolved breaks, current labels, deltas and tracking caveats without tuning or node changes.
-- [ ] Confirm no temporary test accounts remain.
+- [x] 262 tests passed; analyzer 19f32d29-2026-12-08 deployed and all ten runs completed (pose 15f89e4). Every run retained hand-label priority; node snapshot identical before/after. Step-minus-label deltas: Slant -16, In +15, Out +19, Curl +3, Comeback +17, Post +13, Corner +19, Cross +3/+10, Wheel -1/-6; Go has no break.
+- [x] Step counting is not yet trustworthy: Wheel ankles unavailable at frames 38–52; long gaps and rejected same-foot candidates suggest missed strikes; early post-snap minima may be stance noise. No tuning performed. Full strike lists and comparisons saved in each run's log_data.rtmlib.step_detection.
+- [x] No temporary test user created; managed auth query confirmed zero test/calibration accounts.
 
 ## Plant threshold 7 px (Dec 8)
 - [x] Raised plant-contact rejection 5.0 → 7.0 px only (f615cf26-2026-12-08); Curl 87, Wheel 61 now gradable, Cross still not gradable (8.27 px). Normalized displacement still logged.
