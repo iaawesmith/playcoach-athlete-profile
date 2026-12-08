@@ -63,7 +63,7 @@ import { groundTruthFromRun, type GroundTruthDistance } from './groundTruth.ts'
 import { noScaleSkip } from './scaleGate.ts'
 import { isReleasePhaseName, releaseSamplingWindow } from './releaseSampling.ts'
 import { breakSharpness, pathStraightness } from './routeShape.ts'
-import { leanFromVerticalDegrees, median as medianOf } from './leanFromVertical.ts'
+import { signedLeanDegrees, median as medianOf, pairOrientation, sideCollapseCheck, SIDE_COLLAPSE_MIN_FRACTION } from './leanFromVertical.ts'
 import { measurementFailure, gateStoredMeasurements, measurementCoverage, measurementCoverageReason, notGradableFeedback, gradedReliabilityWindow, summarizeKeypointConfidence } from './measurementQuality.ts'
 import { computeRouteDepthCalibration, prioritizeRouteDepthCalibration, selectedCalibrationMetadata } from './routeDepthCalibration.ts'
 import { applyGroundTruthEvents, compareRouteEvents, parseGroundTruthEvents } from './groundTruthEvents.ts'
@@ -3317,19 +3317,68 @@ function calculateReleaseLean(
   if (indices.length !== 4) return { value: null, reason: 'invalid_keypoint_count', detail: { method, indices } }
   const window = releaseSamplingWindow(snapFrame, frames.length)
   if (!window) return { value: null, reason: 'no_snap_event', detail: { method, snapFrame, window: null } }
-  const leans: number[] = []
-  const framesUsed: number[] = []
-  for (let f = window.start; f <= window.end; f++) {
+  const validPoints = (f: number): [number, number][] | null => {
     const kps = frames[f]?.[personIdx]
-    if (!kps) continue
+    if (!kps) return null
     const personScores = scores?.[f]?.[personIdx]
     const points = indices.map(i => kps[i])
-    if (!indices.every((i, n) => isValidScoredPoint(points[n], personScores?.[i], scores ? threshold : undefined))) continue
-    const lean = leanFromVerticalDegrees(points[0] as [number, number], points[1] as [number, number], points[2] as [number, number], points[3] as [number, number])
-    if (lean === null) continue
-    leans.push(lean); framesUsed.push(f)
+    if (!indices.every((i, n) => isValidScoredPoint(points[n], personScores?.[i], scores ? threshold : undefined))) return null
+    return points as [number, number][]
   }
-  const detail = { method, calculation: 'lean_from_vertical', snapFrame, window, indices, framesUsed, perFrameLean: leans.map(v => Math.round(v * 100) / 100) }
+  // Clip-wide left/right orientation per pair (right.x - left.x), from every confidently tracked frame.
+  const shoulderSeps: number[] = []
+  const hipSeps: number[] = []
+  for (let f = 0; f < frames.length; f++) {
+    const p = validPoints(f)
+    if (!p) continue
+    shoulderSeps.push(p[1][0] - p[0][0]); hipSeps.push(p[3][0] - p[2][0])
+  }
+  const shoulderOrientation = pairOrientation(shoulderSeps)
+  const hipOrientation = pairOrientation(hipSeps)
+  // Direction of travel: hip-midpoint x from the snap to the end of the window (or the next ~15 frames).
+  const travelEnd = Math.min(frames.length - 1, window.end + 8)
+  let travelStartX: number | null = null
+  let travelEndX: number | null = null
+  for (let f = window.start - 2; f <= travelEnd; f++) {
+    const p = f >= 0 ? validPoints(f) : null
+    if (!p) continue
+    const hx = (p[2][0] + p[3][0]) / 2
+    if (travelStartX === null) travelStartX = hx
+    travelEndX = hx
+  }
+  const travelDx = travelStartX !== null && travelEndX !== null ? travelEndX - travelStartX : 0
+  const travelSign: 1 | -1 | null = travelDx > 0 ? 1 : travelDx < 0 ? -1 : null
+  const guard = {
+    minFraction: SIDE_COLLAPSE_MIN_FRACTION,
+    shoulderTypicalPx: shoulderOrientation ? Math.round(shoulderOrientation.typical * 100) / 100 : null,
+    shoulderSign: shoulderOrientation?.sign ?? null,
+    hipTypicalPx: hipOrientation ? Math.round(hipOrientation.typical * 100) / 100 : null,
+    hipSign: hipOrientation?.sign ?? null,
+  }
+  const baseDetail = { method, calculation: 'lean_from_vertical', signed: true, snapFrame, window, indices, travelSign, travelDxPx: Math.round(travelDx * 100) / 100, sideCollapseGuard: guard }
+  if (!shoulderOrientation || !hipOrientation) return { value: null, reason: 'no_side_orientation', detail: baseDetail }
+  if (travelSign === null) return { value: null, reason: 'no_travel_direction', detail: baseDetail }
+
+  const leans: number[] = []
+  const framesUsed: number[] = []
+  const perFrame: Array<{ frame: number; shoulderSepPx: number | null; hipSepPx: number | null; lean: number | null; rejected: string | null }> = []
+  const rejectedFrames: Array<{ frame: number; reason: string }> = []
+  const r2 = (v: number) => Math.round(v * 100) / 100
+  for (let f = window.start; f <= window.end; f++) {
+    const p = validPoints(f)
+    if (!p) { rejectedFrames.push({ frame: f, reason: 'low_confidence_or_missing' }); perFrame.push({ frame: f, shoulderSepPx: null, hipSepPx: null, lean: null, rejected: 'low_confidence_or_missing' }); continue }
+    const sSep = p[1][0] - p[0][0]
+    const hSep = p[3][0] - p[2][0]
+    const lean = signedLeanDegrees(p[0], p[1], p[2], p[3], travelSign)
+    const sBad = sideCollapseCheck(sSep, shoulderOrientation)
+    const hBad = sideCollapseCheck(hSep, hipOrientation)
+    const reason = sBad ? `shoulders_${sBad}` : hBad ? `hips_${hBad}` : lean === null ? 'zero_length_torso' : null
+    perFrame.push({ frame: f, shoulderSepPx: r2(sSep), hipSepPx: r2(hSep), lean: lean === null ? null : r2(lean), rejected: reason })
+    if (reason) { rejectedFrames.push({ frame: f, reason }); continue }
+    leans.push(lean as number); framesUsed.push(f)
+  }
+  const detail = { ...baseDetail, framesUsed, perFrameLean: leans.map(r2), perFrame, rejectedFrames, framesDropped: rejectedFrames.length }
+  if (leans.length === 0) return { value: null, reason: 'all_window_frames_rejected', detail }
   const value = medianOf(leans)
   if (value === null) return { value: null, reason: 'insufficient_valid_frames', detail }
   return { value, detail }

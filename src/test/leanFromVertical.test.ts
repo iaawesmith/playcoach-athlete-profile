@@ -15,3 +15,21 @@ describe("leanFromVerticalDegrees", () => {
     expect(a).toBeCloseTo(b as number);
   });
 });
+
+import { signedLeanDegrees, pairOrientation, sideCollapseCheck } from "../../supabase/functions/analyze-athlete-video/leanFromVertical";
+
+describe("signedLeanDegrees", () => {
+  it("is positive leaning toward travel and negative leaning back", () => {
+    expect(signedLeanDegrees([100, 0], [100, 0], [0, 100], [0, 100], 1)).toBeCloseTo(45);
+    expect(signedLeanDegrees([100, 0], [100, 0], [0, 100], [0, 100], -1)).toBeCloseTo(-45);
+    expect(signedLeanDegrees([90, 0], [110, 0], [90, 100], [110, 100], 1)).toBe(0);
+  });
+});
+
+describe("side-collapse guard", () => {
+  const o = pairOrientation([35, 36, 34, 33, 37])!;
+  it("keeps a stable pair", () => { expect(sideCollapseCheck(34, o)).toBeNull(); });
+  it("rejects a collapsed pair below 40% of the clip width", () => { expect(sideCollapseCheck(5, o)).toBe("separation_below_floor"); });
+  it("rejects a sign flip", () => { expect(sideCollapseCheck(-7.8, o)).toBe("orientation_flipped"); });
+  it("needs a non-zero orientation", () => { expect(pairOrientation([])).toBeNull(); });
+});
