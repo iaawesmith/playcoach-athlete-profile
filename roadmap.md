@@ -1,9 +1,9 @@
 # Roadmap
 
-## Weight-based phase coverage (Dec 8)
 ## Plant threshold 7 px (Dec 8)
 - [x] Raised plant-contact rejection 5.0 → 7.0 px only (f615cf26-2026-12-08); Curl 87, Wheel 61 now gradable, Cross still not gradable (8.27 px). Normalized displacement still logged.
 
+## Weight-based phase coverage (Dec 8)
 - [x] Require/test/deploy at least 50% scored active weight per phase alongside the overall threshold (bf2aed51-2026-12-08); 256 tests pass. Node settings and retired Break Sharpness untouched; persist phase shortfall reasons with results.
 - [x] All ten runs completed on bf2aed51-2026-12-08: Go 98, Post 86, Corner 90, In 93, Comeback 83, Out 75, Slant 93; Curl, Cross and Wheel not gradable for phase-weight shortfalls. Saved per-metric values/scores/weights/statuses inspected; node configuration verified unchanged and Break Sharpness remains deactivated.
 - [x] No temporary account created; managed read query confirms zero test/calibration accounts. Batch exit failure was only the restricted runner's account-check query, not an analysis failure.
