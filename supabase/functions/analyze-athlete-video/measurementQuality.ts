@@ -100,21 +100,34 @@ export function gateStoredMeasurements<T extends QualityMetric>(metrics: T[], co
   })
 }
 
-/** Phases with active metrics where none scored; a route must never be graded on the parts that happened to work. */
+const metricWeight = (metric: QualityMetric) => typeof metric.weight === 'number' && Number.isFinite(metric.weight) && metric.weight > 0 ? metric.weight : 0
+
+/** Every positively weighted phase needs at least half its active weight scored. */
 export function unmeasuredActivePhases(metrics: QualityMetric[], phases: Array<{ id: string; name: string }> = []) {
-  const byPhase = new Map<string, boolean>()
+  const byPhase = new Map<string, { activeWeight: number; scoredWeight: number }>()
   for (const metric of metrics.filter(m => m.active !== false)) {
     const id = metric.keypoint_mapping?.phase_id
-    if (typeof id !== 'string' || !id) continue
+    const weight = metricWeight(metric)
+    if (typeof id !== 'string' || !id || weight === 0) continue
     const ok = metric.status === 'scored' && typeof metric.score === 'number' && Number.isFinite(metric.score)
-    byPhase.set(id, (byPhase.get(id) ?? false) || ok)
+    const totals = byPhase.get(id) ?? { activeWeight: 0, scoredWeight: 0 }
+    byPhase.set(id, { activeWeight: totals.activeWeight + weight, scoredWeight: totals.scoredWeight + (ok ? weight : 0) })
   }
-  return [...byPhase].filter(([, ok]) => !ok).map(([id]) => ({ id, name: phases.find(p => p.id === id)?.name ?? id }))
+  return [...byPhase].filter(([, totals]) => totals.scoredWeight < totals.activeWeight * 0.5)
+    .map(([id, totals]) => ({ id, name: phases.find(p => p.id === id)?.name ?? id, ...totals }))
+}
+
+export function measurementCoverageReason(coverage: ReturnType<typeof measurementCoverage>, threshold: number): string {
+  const reasons = coverage.unmeasuredPhases.map(p => `phase_under_measured:${p.name} (${p.scoredWeight} of ${p.activeWeight} weight scored)`)
+  if (coverage.scoredWeightPercent < threshold || coverage.scoredWeight === 0) {
+    reasons.push(`Only ${coverage.scoredWeightPercent.toFixed(1)}% of active metric weight was measured; ${threshold}% required`)
+  }
+  return reasons.join(', ')
 }
 
 export function measurementCoverage(metrics: QualityMetric[], threshold: number, renormalizeOnSkip = true, phases?: Array<{ id: string; name: string }>) {
   const active = metrics.filter(metric => metric.active !== false)
-  const weight = (metric: QualityMetric) => typeof metric.weight === 'number' && Number.isFinite(metric.weight) && metric.weight > 0 ? metric.weight : 0
+  const weight = metricWeight
   const successful = active.filter(metric => metric.status === 'scored' && typeof metric.score === 'number' && Number.isFinite(metric.score))
   const activeWeight = active.reduce((sum, metric) => sum + weight(metric), 0)
   const scoredWeight = successful.reduce((sum, metric) => sum + weight(metric), 0)

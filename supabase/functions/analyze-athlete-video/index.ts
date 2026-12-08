@@ -64,7 +64,7 @@ import { noScaleSkip } from './scaleGate.ts'
 import { isReleasePhaseName, releaseSamplingWindow } from './releaseSampling.ts'
 import { breakSharpness, pathStraightness } from './routeShape.ts'
 import { leanFromVerticalDegrees, median as medianOf } from './leanFromVertical.ts'
-import { measurementFailure, gateStoredMeasurements, measurementCoverage, notGradableFeedback, gradedReliabilityWindow, summarizeKeypointConfidence } from './measurementQuality.ts'
+import { measurementFailure, gateStoredMeasurements, measurementCoverage, measurementCoverageReason, notGradableFeedback, gradedReliabilityWindow, summarizeKeypointConfidence } from './measurementQuality.ts'
 import { computeRouteDepthCalibration, prioritizeRouteDepthCalibration, selectedCalibrationMetadata } from './routeDepthCalibration.ts'
 import { applyGroundTruthEvents, compareRouteEvents, parseGroundTruthEvents } from './groundTruthEvents.ts'
 
@@ -4018,6 +4018,8 @@ function calculateAggregateScore(
     active_weight: coverage.activeWeight,
     scored_weight: coverage.scoredWeight,
     scored_weight_percent: coverage.scoredWeightPercent,
+    min_phase_scored_weight_percent: 50,
+    under_measured_phases: coverage.unmeasuredPhases,
     result_status: coverage.resultStatus,
   }
   logInfo('scoring_config_applied', { nodeId: nodeConfig.id, nodeName: nodeConfig.name, ...scoring_config_applied })
@@ -4026,9 +4028,7 @@ function calculateAggregateScore(
       aggregate_score: null,
       result_status: 'not_gradable' as const,
       rejected: true,
-      reason: coverage.unmeasuredPhases.length > 0 && coverage.scoredWeightPercent >= minThreshold
-        ? coverage.unmeasuredPhases.map((p) => `phase_unmeasured:${p.name}`).join(', ')
-        : `Only ${coverage.scoredWeightPercent.toFixed(1)}% of active metric weight was measured; ${minThreshold}% required`,
+      reason: measurementCoverageReason(coverage, minThreshold),
       unmeasured_active_phases: coverage.unmeasuredPhases,
       failed_metrics: coverage.failedMetrics,
       phase_scores: {},

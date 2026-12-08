@@ -1,5 +1,10 @@
 # Roadmap
 
+## Weight-based phase coverage (Dec 8)
+- [ ] Require/test/deploy at least 50% scored active weight per phase alongside the overall threshold; leave node settings and retired Break Sharpness untouched.
+- [ ] Run all ten sideline clips and report aggregates/reasons and every metric with weight/status.
+- [ ] Verify no temporary test account remains.
+
 ## Scale-free route-shape metrics (Dec 8)
 - [x] Implement/test/deploy Break Sharpness and Stem Path Straightness (5b1963ab-2026-12-08), with placeholder targets and initial 10-point weights funded from Stride Consistency.
 - [x] All ten runs completed and saved metrics inspected: Break Sharpness does not match expected rounding ranking (Comeback 1, Curl 9, Cross 8 vs Corner 11, Wheel 12); no tuning performed. Cross now gradable through its scored Break Sharpness; plant metrics remain skipped.
