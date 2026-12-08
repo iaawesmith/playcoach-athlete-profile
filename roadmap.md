@@ -1,5 +1,11 @@
 # Roadmap
 
+## Scale-free route-shape metrics (Dec 8)
+- [x] Implement/test/deploy Break Sharpness and Stem Path Straightness (5b1963ab-2026-12-08), with placeholder targets and initial 10-point weights funded from Stride Consistency.
+- [x] All ten runs completed and saved metrics inspected: Break Sharpness does not match expected rounding ranking (Comeback 1, Curl 9, Cross 8 vs Corner 11, Wheel 12); no tuning performed. Cross now gradable through its scored Break Sharpness; plant metrics remain skipped.
+- [x] Report run-time configuration caveats: Go Break Sharpness currently weight 0 and absent from results; Wheel release weight 0 and plant metrics active; Curl stored break label is now 75. No configuration overwritten during validation.
+- [x] No temporary test user created; database check confirms zero test/calibration accounts remain. Stem ratios 1.00–1.02 except Wheel 2.02, whose configured stem spans its first turn.
+
 ## Release torso lean from vertical (Dec 7)
 - [x] Separate bilateral shoulder/hip midpoint calculation; median over snap+2..snap+8, with break joint-angle calculations untouched. All ten release metrics use the new calculation; targets/tolerances preserved.
 - [x] Ten runs complete on d3906e89-2026-12-07: nine measured release leans 21.18–43.89 degrees, Wheel low_confidence; Wheel/Cross not gradable. Left/right split absent; unchanged placeholder target 150 gives all measured release leans score 0.
