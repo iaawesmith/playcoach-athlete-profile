@@ -4400,6 +4400,8 @@ async function writeResults(
         ...(Object.keys(cloudRunMetadata).length > 0 ? cloudRunMetadata : {}),
         ...selectedCalibrationMetadata(calibrationAudit),
         result_status: scoreResult.result_status,
+        reason: scoreResult.reason ?? null,
+        unmeasured_active_phases: scoreResult.unmeasured_active_phases ?? [],
         failed_metrics: scoreResult.failed_metrics,
         log_data: logData,
         calibration_audit: calibrationAudit,
