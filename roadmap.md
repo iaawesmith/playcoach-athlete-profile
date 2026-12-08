@@ -1,5 +1,10 @@
 # Roadmap
 
+## Step-count break validation (Dec 8)
+- [x] Add coach break_steps for ten sideline clips, post-snap alternating ankle-minimum detection and labelled-versus-step diagnostics; preserve label priority and ordinary upload detector behavior.
+- [ ] Test/deploy and run all ten; report complete strike lists, resolved breaks, current labels, deltas and tracking caveats without tuning or node changes.
+- [ ] Confirm no temporary test accounts remain.
+
 ## Plant threshold 7 px (Dec 8)
 - [x] Raised plant-contact rejection 5.0 → 7.0 px only (f615cf26-2026-12-08); Curl 87, Wheel 61 now gradable, Cross still not gradable (8.27 px). Normalized displacement still logged.
 

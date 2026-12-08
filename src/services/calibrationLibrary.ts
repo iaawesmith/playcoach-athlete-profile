@@ -48,6 +48,7 @@ export interface CalibrationClip extends CalibrationClipMetadata {
   expected_route_depth_yards: number | null;
   /** Hidden from the edit form so saving other clip fields preserves the labels. */
   ground_truth_events: GroundTruthEventFrames | null;
+  break_steps?: number[] | null;
   archived: boolean;
   created_at: string;
   run_count: number;
@@ -108,6 +109,7 @@ export interface LibraryRunTag {
   source: typeof LIBRARY_RUN_SOURCE;
   calibration_clip_id: string;
   ground_truth_events: GroundTruthEventFrames | null;
+  break_steps: number[] | null;
   ground_truth: {
     start_yard_line: number | null;
     break_yard_line: number | null;
@@ -117,11 +119,12 @@ export interface LibraryRunTag {
   };
 }
 
-export function buildLibraryRunTag(clip: Pick<CalibrationClip, "id" | "start_yard_line" | "break_yard_line" | "expected_calibration_source" | "depth_metric_key" | "ground_truth_events">): LibraryRunTag {
+export function buildLibraryRunTag(clip: Pick<CalibrationClip, "id" | "start_yard_line" | "break_yard_line" | "expected_calibration_source" | "depth_metric_key" | "ground_truth_events" | "break_steps">): LibraryRunTag {
   return {
     source: LIBRARY_RUN_SOURCE,
     calibration_clip_id: clip.id,
     ground_truth_events: clip.ground_truth_events,
+    break_steps: clip.break_steps ?? null,
     ground_truth: {
       start_yard_line: clip.start_yard_line,
       break_yard_line: clip.break_yard_line,

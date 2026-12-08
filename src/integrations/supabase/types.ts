@@ -468,6 +468,7 @@ export type Database = {
           athlete_level: string
           athlete_wingspan: number | null
           athlete_wingspan_unit: string
+          break_steps: number[] | null
           break_yard_line: number | null
           camera_angle: string
           camera_distance_notes: string
@@ -505,6 +506,7 @@ export type Database = {
           athlete_level?: string
           athlete_wingspan?: number | null
           athlete_wingspan_unit?: string
+          break_steps?: number[] | null
           break_yard_line?: number | null
           camera_angle?: string
           camera_distance_notes?: string
@@ -541,6 +543,7 @@ export type Database = {
           athlete_level?: string
           athlete_wingspan?: number | null
           athlete_wingspan_unit?: string
+          break_steps?: number[] | null
           break_yard_line?: number | null
           camera_angle?: string
           camera_distance_notes?: string

@@ -67,6 +67,7 @@ import { leanFromVerticalDegrees, median as medianOf } from './leanFromVertical.
 import { measurementFailure, gateStoredMeasurements, measurementCoverage, measurementCoverageReason, notGradableFeedback, gradedReliabilityWindow, summarizeKeypointConfidence } from './measurementQuality.ts'
 import { computeRouteDepthCalibration, prioritizeRouteDepthCalibration, selectedCalibrationMetadata } from './routeDepthCalibration.ts'
 import { applyGroundTruthEvents, compareRouteEvents, parseGroundTruthEvents } from './groundTruthEvents.ts'
+import { detectSteps, parseBreakSteps, resolveStepBreaks, applyStepBreaks } from './stepDetection.ts'
 
 const supabase = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -400,6 +401,7 @@ type PipelineLogData = {
     release_anchor?: ReleaseAnchor
     route_events?: RouteEvents
     route_event_comparison?: JsonRecord
+    step_detection?: JsonRecord
     decode?: DecodeSummary
     phase_anchoring?: Array<{ phase: string; role: string; depends_on: string[]; missing_event: string | null; start: number | null; end: number | null; derivation: string }>
     phase_windows?: Array<{
@@ -1269,11 +1271,15 @@ Deno.serve(async (req) => {
     if (context.ground_truth_events != null && !groundTruthEventLabels) {
       logWarn('ground_truth_events_ignored', { uploadId, reason: 'invalid_or_out_of_range_labels' })
     }
-    // Only a valid library label block replaces the events used downstream.
+    const stepDetection = detectSteps(trackedKps, trackedScores, groundTruthEventLabels?.snap ?? (snap.detected ? snap.frame : null))
+    const breakSteps = isCalibrationLibraryRun ? parseBreakSteps(context.break_steps) : null
+    const stepBreakComparison = resolveStepBreaks(breakSteps, stepDetection.steps, groundTruthEventLabels)
+    const stepResolvedEvents = isCalibrationLibraryRun ? applyStepBreaks(detectedRouteEvents, breakSteps, stepDetection.steps, routeHasBreak) : detectedRouteEvents
+    // Labels retain priority; steps are used only for library clips without labels.
     // Detection above always runs on the original detector-only inputs.
     const routeEvents = groundTruthEventLabels
       ? applyGroundTruthEvents(groundTruthEventLabels, detectedRouteEvents, routeHasBreak, context.catch_included !== false)
-      : detectedRouteEvents
+      : stepResolvedEvents
     const routeEventComparison = compareRouteEvents(detectedRouteEvents, routeEvents, groundTruthEventLabels)
     const groundTruth = context.ground_truth && typeof context.ground_truth === 'object'
       ? context.ground_truth as JsonRecord
@@ -1318,6 +1324,10 @@ Deno.serve(async (req) => {
     if (poseLog) {
       poseLog.route_events = routeEvents
       poseLog.route_event_comparison = routeEventComparison
+      poseLog.step_detection = { ...stepDetection, break_steps: breakSteps, break_comparison: stepBreakComparison,
+        break_source_used: groundTruthEventLabels ? 'ground_truth_events' : stepResolvedEvents !== detectedRouteEvents ? 'break_steps' : 'detector',
+        delta_definition: 'step_frame - labelled_frame', frame_index_basis: 'zero_based_stored_clip',
+      }
       poseLog.decode = decodeSummary(poseResult)
       poseLog.phase_anchoring = anchoredPhases.map((ap) => ({
         phase: ap.name, role: ap.role, depends_on: ap.depends_on, missing_event: ap.missing_event,
