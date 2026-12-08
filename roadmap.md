@@ -1,7 +1,7 @@
 # Roadmap
 
 ## Weight-based phase coverage (Dec 8)
-- [ ] Require/test/deploy at least 50% scored active weight per phase alongside the overall threshold; leave node settings and retired Break Sharpness untouched.
+- [x] Require/test/deploy at least 50% scored active weight per phase alongside the overall threshold (bf2aed51-2026-12-08); 256 tests pass. Node settings and retired Break Sharpness untouched; persist phase shortfall reasons with results.
 - [ ] Run all ten sideline clips and report aggregates/reasons and every metric with weight/status.
 - [ ] Verify no temporary test account remains.
 
