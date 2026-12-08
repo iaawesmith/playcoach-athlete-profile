@@ -43,6 +43,13 @@
       "when": 1796746727435,
       "tag": "0005_add_calibration_break_steps",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796764142925,
+      "tag": "0006_backup_nodes_20261208h",
+      "breakpoints": true
     }
   ]
 }

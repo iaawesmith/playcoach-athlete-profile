@@ -1,0 +1,3 @@
+CREATE TABLE public.zz_node_backup_20261208h AS SELECT * FROM public.athlete_lab_nodes WHERE id IN ('75ed4b18-8a22-440e-9a23-b86204956056','18b0be24-bd99-4848-84e9-cba2abb690ef','b5260d24-bb81-47c8-a6c8-f9713421dba3','f1983fe2-cd02-4863-bf4c-329b8e58d69c','13c2501c-d9b0-4a20-86da-2a572e17e08f','b0546daf-2710-47ad-aa39-3fc9395facf8','3909c6d7-db2f-46df-8671-b50757f9c205');
+GRANT ALL ON public.zz_node_backup_20261208h TO service_role;
+ALTER TABLE public.zz_node_backup_20261208h ENABLE ROW LEVEL SECURITY;

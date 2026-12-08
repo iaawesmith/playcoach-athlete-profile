@@ -63,6 +63,7 @@ import { groundTruthFromRun, type GroundTruthDistance } from './groundTruth.ts'
 import { noScaleSkip } from './scaleGate.ts'
 import { isReleasePhaseName, releaseSamplingWindow } from './releaseSampling.ts'
 import { breakSharpness, pathStraightness } from './routeShape.ts'
+import { breakStepCount, type Contact } from './breakStepCount.ts'
 import { signedLeanDegrees, median as medianOf, pairOrientation, sideCollapseCheck, SIDE_COLLAPSE_MIN_FRACTION, RELEASE_MIN_CLEAN_FRAMES, RELEASE_MAX_EXTENSION_OFFSET } from './leanFromVertical.ts'
 import { measurementFailure, gateStoredMeasurements, measurementCoverage, measurementCoverageReason, notGradableFeedback, gradedReliabilityWindow, summarizeKeypointConfidence } from './measurementQuality.ts'
 import { computeRouteDepthCalibration, prioritizeRouteDepthCalibration, selectedCalibrationMetadata } from './routeDepthCalibration.ts'
@@ -2993,6 +2994,41 @@ async function calculateAllMetrics(
           ? calibration.perFrame[f]
           : calibration.pixelsPerYard)
         metricValue = computeSpeedRetention({ hip, scale, fps, phase: window, nextPhaseStart: nextStart, peakEnd: nextStart - 1, windowFrames: measurementFrames('speed_retention') ?? 5 }) as MetricValueResult
+        break
+      }
+      case 'break_step_count': {
+        // Discrete foot contacts through the break, walked backward from the plant (breakStepCount.ts).
+        const snapEvent = anchoring?.routeEvents.snap
+        const snapFrame = snapEvent && snapEvent.detected ? snapEvent.frame : null
+        const order = parsePhaseBreakdown(phaseBreakdown)
+        const stemPhase = order[order.findIndex(p => p.id === mapping.phase_id) - 1]
+        const stemWindow = stemPhase ? phaseWindows[stemPhase.id] : null
+        const threshold = mapping.confidence_threshold || 0.70
+        const sides = bilateralDecision.side === 'left' || bilateralDecision.side === 'right' ? [bilateralDecision.side] : ['left', 'right'] as const
+        const plants = sides.map(side => ({ side, hit: findPlantContactFrame(phaseFrames, phaseScores, personIndex, side as 'left' | 'right', threshold) }))
+          .filter((p): p is { side: 'left' | 'right'; hit: { frame: number; displacementPx: number } } => p.hit !== null)
+          .sort((a, b) => a.hit.displacementPx - b.hit.displacementPx)
+        const plantHit = plants[0]
+        if (!stemWindow || snapFrame === null) {
+          metricValue = { value: null, status: 'skipped', reason: !stemWindow ? 'no_stem_phase' : 'no_snap_event' }
+          break
+        }
+        if (!plantHit || plantHit.hit.displacementPx > 7.0) {
+          metricValue = { value: null, reason: 'plant_contact_not_detected', detail: { plantCandidates: plants.map(p => ({ side: p.side, frame: p.hit.frame + window.start, displacementPx: p.hit.displacementPx })) } }
+          break
+        }
+        const steps = detectSteps(personOnlyKps, personOnlyScores, snapFrame)
+        const pointAt = (frame: number, foot: 'left' | 'right'): [number, number] | null => {
+          const pt = keypoints[frame]?.[personIndex]?.[foot === 'left' ? 27 : 28]
+          return pt && Number.isFinite(pt[0]) && Number.isFinite(pt[1]) ? [pt[0], pt[1]] : null
+        }
+        const contacts: Contact[] = steps.steps.flatMap(s => { const pt = pointAt(s.frame, s.foot); return pt ? [{ frame: s.frame, foot: s.foot, point: pt }] : [] })
+        const plantFrame = plantHit.hit.frame + window.start
+        const plantPoint = pointAt(plantFrame, plantHit.side)
+        if (!plantPoint) { metricValue = { value: null, reason: 'plant_contact_not_detected' }; break }
+        const r = breakStepCount(contacts, { frame: plantFrame, foot: plantHit.side, point: plantPoint }, { start: stemWindow.start, end: stemWindow.end })
+        const detail = { ...r.detail, plantDisplacementPx: plantHit.hit.displacementPx, method: 'backward_from_plant', contacts: contacts.map(c => ({ frame: c.frame, foot: c.foot })), stepWarnings: steps.warnings }
+        metricValue = r.ok ? { value: r.steps, detail } : { value: null, status: 'skipped', reason: r.reason, detail }
         break
       }
       case 'break_sharpness':

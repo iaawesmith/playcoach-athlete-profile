@@ -14,6 +14,7 @@ export const MEASUREMENT_WINDOWS: Record<string, MeasurementWindow> = {
   distance_variance: { frames: 10, description: "First 10 frames of the phase (needs at least 5)" },
   lean_from_vertical: { frames: 7, description: "Snap+2 through snap+8, median torso lean from vertical (shoulder midpoint vs hip midpoint; 0° = upright)" },
   break_sharpness: { frames: 31, description: "Break event ±15 frames: frames from the hip heading leaving its incoming line to settling on its outgoing line (or stopping); hip heading over ±2 frames, 15° tolerance" },
+  break_step_count: { frames: null, description: "Break phase: foot contacts walked backward from the plant whose stride is under 75% of the stem median stride, plus the plant step (scale-free)" },
   path_straightness: { frames: null, description: "Whole phase window: hip path length ÷ straight-line distance from first to last valid frame (1.0 = straight)" },
   speed_retention: { frames: 5, description: "5-frame average before the next phase ÷ peak 5-frame average in this phase before the next phase starts" },
 }

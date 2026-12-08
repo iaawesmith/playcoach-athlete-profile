@@ -42,6 +42,7 @@ const CALC_OPTIONS: { value: CalculationType; label: string; desc: string }[] = 
   { value: "speed_retention", label: "SPEED RETENTION", desc: "Calibrated speed in the 5 frames just before the next phase starts, divided by the peak 5-frame speed in this phase. Ratio 0 to 1+. Requires 1 or 2 keypoints (e.g. L/R hip)." },
   { value: "lean_from_vertical", label: "LEAN FROM VERTICAL", desc: "Torso lean of the shoulder midpoint over the hip midpoint, measured from vertical. 0° = upright, larger = more forward lean. Requires 4 keypoints: L shoulder, R shoulder, L hip, R hip. Sampled snap+2 to snap+8." },
   { value: "break_sharpness", label: "BREAK SHARPNESS", desc: "Frames the hip path takes to change direction around the break event. Fewer = sharper. Scale-free. Requires 2 keypoints: L hip, R hip." },
+  { value: "break_step_count", label: "BREAK STEP COUNT", desc: "Foot contacts through the break: short strides (under 75% of the stem median) walked back from the plant, plus the plant. Scale-free. Requires 2 keypoints: L ankle, R ankle." },
   { value: "path_straightness", label: "PATH STRAIGHTNESS", desc: "Hip path length over the phase divided by its straight-line distance. 1.0 = perfectly straight. Scale-free. Requires 2 keypoints: L hip, R hip." },
 ];
 
@@ -162,6 +163,10 @@ function getKeypointValidation(calcType: CalculationType | null, count: number):
       return count === 2
         ? { valid: true, message: "✓ Valid for hip-path metrics" }
         : { valid: false, message: `⚠ This calculation requires 2 keypoints: L hip and R hip (${count} selected)` };
+    case "break_step_count":
+      return count === 2
+        ? { valid: true, message: "✓ Valid for Break Step Count" }
+        : { valid: false, message: `⚠ Break Step Count requires 2 keypoints: L ankle and R ankle (${count} selected)` };
     default: {
       const _exhaustive: never = calcType;
       return { valid: false, message: `⚠ Unknown calculation type: ${String(_exhaustive)}` };
