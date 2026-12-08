@@ -50,6 +50,13 @@
       "when": 1796764142925,
       "tag": "0006_backup_nodes_20261208h",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796767785652,
+      "tag": "0007_backup_nodes_20261208i",
+      "breakpoints": true
     }
   ]
 }

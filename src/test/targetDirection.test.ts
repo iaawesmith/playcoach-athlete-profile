@@ -40,6 +40,10 @@ describe('target direction wording', () => {
 })
 
 describe('continuous Gaussian falloff', () => {
+  it('path-ratio tolerance 0.03 keeps 1.00 at 100 and scores 1.01 about 89', () => {
+    expect(scoreMetric(1, 1, 0.03, 'at_most')).toBe(100)
+    expect(scoreMetric(1.01, 1, 0.03, 'at_most')).toBeCloseTo(89.48393, 5)
+  })
   it('on target scores 100 and one tolerance away scores about 37', () => {
     expect(scoreMetric(10, 10, 2)).toBe(100)
     expect(scoreMetric(12, 10, 2)).toBeCloseTo(36.79, 2)

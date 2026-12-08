@@ -1,5 +1,10 @@
 # Roadmap
 
+## Path-ratio tolerance validation (Dec 8)
+- [x] Back up nine affected WR nodes to zz_node_backup_20261208i; change only specified path_straightness tolerances 0.22 → 0.03, preserving all other metric settings.
+- [ ] Rerun all ten calibration clips; compare path-ratio values/scores and previous/new aggregates; stop immediately if any aggregate moves by more than 3 points.
+- [ ] Verify configuration unchanged beyond the nine tolerances and no temporary test account remains.
+
 ## Step-count break validation (Dec 8)
 - [x] Add coach break_steps for ten sideline clips, post-snap alternating ankle-minimum detection and labelled-versus-step diagnostics; preserve label priority and ordinary upload detector behavior.
 - [x] 262 tests passed; analyzer 19f32d29-2026-12-08 deployed and all ten runs completed (pose 15f89e4). Every run retained hand-label priority; node snapshot identical before/after. Step-minus-label deltas: Slant -16, In +15, Out +19, Curl +3, Comeback +17, Post +13, Corner +19, Cross +3/+10, Wheel -1/-6; Go has no break.
