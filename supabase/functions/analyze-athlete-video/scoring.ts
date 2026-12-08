@@ -14,13 +14,15 @@ export function scoredDeviation(value: number, target: number, direction: Target
   return Math.abs(value - target)
 }
 
-/** Missing direction = 'target' = original two-sided behaviour. */
+/** Missing direction = 'target' (two-sided). Good side of one-sided targets scores 100. */
 export function scoreMetric(value: number, target: number, tolerance: number, direction: unknown = 'target'): number {
   const dir = normalizeTargetDirection(direction)
   const deviation = scoredDeviation(value, target, dir)
-  if (dir !== 'target' && deviation === 0) return 100
-  if (deviation <= tolerance) return 100
-  return Math.max(0, 100 - ((deviation - tolerance) / tolerance) * 50)
+  if (deviation === 0) return 100
+  if (!(tolerance > 0)) return 0
+  // Gaussian falloff: tolerance sets decline speed, no flat band (1 tol ≈ 36.8).
+  const z = deviation / tolerance
+  return Math.min(100, Math.max(0, 100 * Math.exp(-(z * z))))
 }
 
 function fmt(n: number): string {
