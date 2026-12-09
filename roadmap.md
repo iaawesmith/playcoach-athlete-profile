@@ -2,7 +2,7 @@
 
 ## Youth coaching output (Dec 9)
 - [x] Back up results to zz_results_backup_20261209; add strengths/improvements/drills/coach_message and phase_names; keep legacy feedback.
-- [ ] Rerun Slant and Out; confirm aggregates unchanged (90, 79) and report athlete-facing text.
+- [x] Rerun Slant and Out: aggregates unchanged (90, 79); both passed the language check, no fallback.
 - [ ] Age band is not yet in analysis_context (only athlete_level); vocabulary defaults to ages 6–12 until it is.
 
 ## Path-ratio tolerance validation (Dec 8)
