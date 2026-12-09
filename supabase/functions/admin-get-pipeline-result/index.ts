@@ -51,7 +51,7 @@ Deno.serve(async (req) => {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  const selectClause = "id, upload_id, athlete_id, node_id, aggregate_score, phase_scores, metric_results, confidence_flags, detected_errors, feedback, analyzed_at, result_data";
+  const selectClause = "id, upload_id, athlete_id, node_id, aggregate_score, phase_scores, phase_names, canonical_phase_scores, metric_results, confidence_flags, detected_errors, feedback, analyzed_at, result_data";
 
   const { data: directData, error: directError } = await supabase
     .from("athlete_lab_results")
@@ -81,6 +81,8 @@ Deno.serve(async (req) => {
         ? (row.result_data as Record<string, unknown>).result_status ?? null
         : null,
       phase_scores: row.phase_scores,
+      phase_names: row.phase_names,
+      canonical_phase_scores: row.canonical_phase_scores,
       metric_results: row.metric_results,
       confidence_flags: row.confidence_flags,
       detected_errors: row.detected_errors,
