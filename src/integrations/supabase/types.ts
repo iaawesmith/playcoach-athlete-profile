@@ -335,17 +335,22 @@ export type Database = {
           aggregate_score: number | null
           analyzed_at: string
           athlete_id: string | null
+          coach_message: string | null
           confidence_flags: NonNullable<Json>
           created_at: string
           detected_errors: NonNullable<Json>
+          drills: Json | null
           feedback: string
           id: string
+          improvements: Json | null
           metric_results: NonNullable<Json>
           node_id: string
           node_version: number
           overall_score: number | null
+          phase_names: Json | null
           phase_scores: NonNullable<Json>
           result_data: NonNullable<Json>
+          strengths: Json | null
           upload_id: string | null
           video_description: string
         }
@@ -354,17 +359,22 @@ export type Database = {
           aggregate_score?: number | null
           analyzed_at?: string
           athlete_id?: string | null
+          coach_message?: string | null
           confidence_flags?: NonNullable<Json>
           created_at?: string
           detected_errors?: NonNullable<Json>
+          drills?: Json | null
           feedback?: string
           id?: string
+          improvements?: Json | null
           metric_results?: NonNullable<Json>
           node_id: string
           node_version?: number
           overall_score?: number | null
+          phase_names?: Json | null
           phase_scores?: NonNullable<Json>
           result_data?: NonNullable<Json>
+          strengths?: Json | null
           upload_id?: string | null
           video_description?: string
         }
@@ -372,17 +382,22 @@ export type Database = {
           aggregate_score?: number | null
           analyzed_at?: string
           athlete_id?: string | null
+          coach_message?: string | null
           confidence_flags?: NonNullable<Json>
           created_at?: string
           detected_errors?: NonNullable<Json>
+          drills?: Json | null
           feedback?: string
           id?: string
+          improvements?: Json | null
           metric_results?: NonNullable<Json>
           node_id?: string
           node_version?: number
           overall_score?: number | null
+          phase_names?: Json | null
           phase_scores?: NonNullable<Json>
           result_data?: NonNullable<Json>
+          strengths?: Json | null
           upload_id?: string | null
           video_description?: string
         }
@@ -3450,6 +3465,64 @@ export type Database = {
           llm_prompt_template?: string | null
           name?: string | null
           position?: string | null
+        }
+        Relationships: []
+      }
+      zz_results_backup_20261209: {
+        Row: {
+          aggregate_score: number | null
+          analyzed_at: string | null
+          athlete_id: string | null
+          confidence_flags: Json | null
+          created_at: string | null
+          detected_errors: Json | null
+          feedback: string | null
+          id: string | null
+          metric_results: Json | null
+          node_id: string | null
+          node_version: number | null
+          overall_score: number | null
+          phase_scores: Json | null
+          result_data: Json | null
+          upload_id: string | null
+          video_description: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          aggregate_score?: number | null
+          analyzed_at?: string | null
+          athlete_id?: string | null
+          confidence_flags?: Json | null
+          created_at?: string | null
+          detected_errors?: Json | null
+          feedback?: string | null
+          id?: string | null
+          metric_results?: Json | null
+          node_id?: string | null
+          node_version?: number | null
+          overall_score?: number | null
+          phase_scores?: Json | null
+          result_data?: Json | null
+          upload_id?: string | null
+          video_description?: string | null
+        }
+        Update: {
+          aggregate_score?: number | null
+          analyzed_at?: string | null
+          athlete_id?: string | null
+          confidence_flags?: Json | null
+          created_at?: string | null
+          detected_errors?: Json | null
+          feedback?: string | null
+          id?: string | null
+          metric_results?: Json | null
+          node_id?: string | null
+          node_version?: number | null
+          overall_score?: number | null
+          phase_scores?: Json | null
+          result_data?: Json | null
+          upload_id?: string | null
+          video_description?: string | null
         }
         Relationships: []
       }

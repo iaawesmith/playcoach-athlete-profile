@@ -137,7 +137,7 @@ export function renderTemplate(template: string, variables: Record<string, strin
 export const MAX_FEEDBACK_WORDS = 160
 export const TARGET_FEEDBACK_WORDS = { min: 120, max: 140 } as const
 
-const ALWAYS_BANNED: Array<[string, RegExp]> = [
+export const ALWAYS_BANNED: Array<[string, RegExp]> = [
   ['elite', /\belite\b/i],
   ['NFL', /\bNFL\b/i],
   ['D1', /\bD-?1\b|\bDivision (I|1)\b/i],
@@ -153,7 +153,7 @@ const ALWAYS_BANNED: Array<[string, RegExp]> = [
   ['dominant', /\bdominan(t|tly|ce)\b/i],
 ]
 
-const SOLO_BANNED: Array<[string, RegExp]> = [
+export const SOLO_BANNED: Array<[string, RegExp]> = [
   ['defender', /\bdefenders?\b/i],
   ['DB', /\bDBs?\b/],
   ['cornerback', /\bcornerbacks?\b|\bcorners?\b/i],

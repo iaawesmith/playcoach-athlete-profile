@@ -68,6 +68,7 @@ import { signedLeanDegrees, median as medianOf, pairOrientation, sideCollapseChe
 import { measurementFailure, gateStoredMeasurements, measurementCoverage, measurementCoverageReason, notGradableFeedback, gradedReliabilityWindow, summarizeKeypointConfidence } from './measurementQuality.ts'
 import { computeRouteDepthCalibration, prioritizeRouteDepthCalibration, selectedCalibrationMetadata } from './routeDepthCalibration.ts'
 import { applyGroundTruthEvents, compareRouteEvents, parseGroundTruthEvents } from './groundTruthEvents.ts'
+import { ageGroup, buildYouthFallback, buildYouthPrompt, checkYouthCoaching, notGradableYouthCoaching, parseYouthResponse, planCues, YOUTH_SYSTEM, type YouthCoaching } from './youthCoaching.ts'
 import { detectSteps, parseBreakSteps, resolveStepBreaks, applyStepBreaks } from './stepDetection.ts'
 
 const supabase = createClient(
@@ -682,6 +683,7 @@ type RunDiagnostics = {
   raw_scores: VideoScores
   event_comparison: JsonRecord
   ground_truth_distance?: GroundTruthDistance | null
+  youth_coaching?: Record<string, unknown>
   /** Library clips with coach reference speeds only; validation, never scoring. */
   reference_speed_check?: ReturnType<typeof buildReferenceSpeedCheck>
 }
@@ -1475,6 +1477,7 @@ Deno.serve(async (req) => {
         feedbackLength: feedback.length,
       })
     }
+    const youth = await generateYouthCoaching(nodeConfig, scoreResult, metricResults, context)
 
     // STEP 12: Write results
     await ensureNotCancelled(upload.id)
@@ -1510,7 +1513,8 @@ Deno.serve(async (req) => {
       const refs = parseReferenceSpeeds(refClip?.reference_speeds)
       if (refs) diagnostics.reference_speed_check = buildReferenceSpeedCheck(metricResults, refs)
     }
-    await writeResults(upload, nodeConfig, scoreResult, metricResults, errorResults, feedback, logData, cloudRunMetadata, calibrationAudit, diagnostics)
+    diagnostics.youth_coaching = youth.diagnostics
+    await writeResults(upload, nodeConfig, scoreResult, metricResults, errorResults, feedback, logData, cloudRunMetadata, calibrationAudit, diagnostics, youth.coaching)
     logInfo('results_written', {
       uploadId,
       aggregateScore: scoreResult.aggregate_score,
@@ -4484,10 +4488,16 @@ async function writeResults(
   cloudRunMetadata: CloudRunMetadata,
   calibrationAudit: CalibrationAudit,
   diagnostics: RunDiagnostics,
+  youth: YouthCoaching,
 ) {
   const { error } = await supabase
     .from('athlete_lab_results')
     .insert({
+      strengths: youth.strengths,
+      improvements: youth.improvements,
+      drills: youth.drills,
+      coach_message: youth.coach_message,
+      phase_names: Object.fromEntries(parsePhaseBreakdown(nodeConfig.phase_breakdown).map((p) => [p.id, p.name])),
       upload_id: upload.id,
       athlete_id: upload.athlete_id,
       node_id: upload.node_id,
@@ -4887,6 +4897,43 @@ async function handleModelComparison(req: Request, payload: Record<string, any>)
     })),
   }))
   return json({ mode: 'compare', summary: summarizeComparison(runs), side_by_side: sideBySide })
+}
+
+// Athlete-facing fields for young athletes. The model sees body cues only (no
+// numbers or metric names); responses are checked, retried once, then replaced
+// by the cue-table fallback. Does not touch scores or the legacy feedback.
+async function generateYouthCoaching(nodeConfig: any, scoreResult: any, metricResults: any[], context: any): Promise<{ coaching: YouthCoaching; diagnostics: Record<string, unknown> }> {
+  if (scoreResult.result_status === 'not_gradable') {
+    return { coaching: notGradableYouthCoaching(), diagnostics: { status: 'SKIPPED', skipped_reason: 'not_gradable' } }
+  }
+  const route = String(nodeConfig.name ?? '').trim()
+  const plan = planCues(metricResults, route)
+  const age = ageGroup(context ?? {})
+  const solo = normalizePeopleInVideo(context?.people_in_video) === 'solo'
+  const metricNames = (Array.isArray(nodeConfig.key_metrics) ? nodeConfig.key_metrics : []).map((m: any) => String(m?.name ?? '')).filter(Boolean)
+  const opts = { metricNames, route, solo }
+  const coachModel = resolveCoachModel(nodeConfig, await loadWorkspaceCoachModel(), null)
+  const attempts: Array<{ prompt: string; response: string; violations: string[] }> = []
+  let note = ''
+  for (let i = 0; i < 2; i++) {
+    const prompt = buildYouthPrompt(plan, age, note)
+    let response = ''
+    try {
+      response = (await callCoachModel(coachModel, YOUTH_SYSTEM, prompt, { nodeId: nodeConfig.id, purpose: 'youth_coaching' })).text
+    } catch (err) {
+      response = ''
+      logWarn('youth_coaching_call_failed', { error: err instanceof Error ? err.message : String(err) })
+    }
+    const parsed = parseYouthResponse(response)
+    const check = checkYouthCoaching(parsed, opts)
+    attempts.push({ prompt, response, violations: check.violations })
+    if (check.passed && parsed) {
+      return { coaching: parsed, diagnostics: { status: 'COMPLETE', model: coachModel.model, age_group: age, attempts, fallback_used: false } }
+    }
+    note = `\n\nYOUR PREVIOUS ANSWER WAS REJECTED for: ${check.violations.join('; ')}. Write it again from scratch without those problems.`
+  }
+  const fallback = buildYouthFallback(plan)
+  return { coaching: fallback, diagnostics: { status: 'COMPLETE', model: coachModel.model, age_group: age, attempts, fallback_used: true, fallback_check: checkYouthCoaching(fallback, opts) } }
 }
 
 // Runs the model, checks the response (level-of-play words always, other
