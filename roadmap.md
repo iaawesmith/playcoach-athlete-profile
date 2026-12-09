@@ -1,9 +1,14 @@
 # Roadmap
 
+## Youth coaching output (Dec 9)
+- [x] Back up results to zz_results_backup_20261209; add strengths/improvements/drills/coach_message and phase_names; keep legacy feedback.
+- [ ] Rerun Slant and Out; confirm aggregates unchanged (90, 79) and report athlete-facing text.
+- [ ] Age band is not yet in analysis_context (only athlete_level); vocabulary defaults to ages 6–12 until it is.
+
 ## Path-ratio tolerance validation (Dec 8)
 - [x] Back up nine affected WR nodes to zz_node_backup_20261208i; change only specified path_straightness tolerances 0.22 → 0.03, preserving all other metric settings.
-- [ ] Rerun all ten calibration clips; compare path-ratio values/scores and previous/new aggregates; stop immediately if any aggregate moves by more than 3 points.
-- [ ] Verify configuration unchanged beyond the nine tolerances and no temporary test account remains.
+- [x] Rerun all ten calibration clips; compare path-ratio values/scores and previous/new aggregates; stop immediately if any aggregate moves by more than 3 points.
+- [x] Verify configuration unchanged beyond the nine tolerances and no temporary test account remains.
 
 ## Step-count break validation (Dec 8)
 - [x] Add coach break_steps for ten sideline clips, post-snap alternating ankle-minimum detection and labelled-versus-step diagnostics; preserve label priority and ordinary upload detector behavior.
