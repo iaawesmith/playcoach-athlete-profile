@@ -1,5 +1,11 @@
 # Roadmap
 
+## Canonical phase keys and Catch Made (Dec 9)
+- [x] Back up ten WR nodes before changes; add nullable canonical_phase_scores.
+- [ ] Map phase names to four canonical keys, weighted by active phase weight, omitting unscored keys.
+- [ ] Add context-only Catch Made (weight 5, caught 99/dropped 40); missing/no-ball evidence skips without coverage penalty.
+- [ ] Verify existing metrics unchanged; rerun all ten clips and report canonical keys and aggregate deltas, flagging >3.
+
 ## Youth coaching output (Dec 9)
 - [x] Back up results to zz_results_backup_20261209; add strengths/improvements/drills/coach_message and phase_names; keep legacy feedback.
 - [x] Rerun Slant and Out: aggregates unchanged (90, 79); both passed the language check, no fallback.

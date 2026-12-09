@@ -132,7 +132,7 @@ function checkCompleteness(node: TrainingNode): BlockingItem[] {
     if (!km || !km.calculation_type) {
       issues.push({ label: "Metrics", detail: `${m.name || "Untitled"}: missing keypoint mapping` });
     } else {
-      if (km.keypoint_indices.length === 0) {
+      if (km.keypoint_indices.length === 0 && km.calculation_type !== "catch_made") {
         issues.push({ label: "Metrics", detail: `${m.name || "Untitled"}: no keypoints selected` });
       } else {
         // Validate count for calc type

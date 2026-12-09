@@ -1,6 +1,6 @@
 export type TargetDirection = "target" | "at_most" | "at_least";
 
-export type CalculationType = "angle" | "distance" | "velocity" | "acceleration" | "frame_delta" | "distance_variance" | "speed_retention" | "lean_from_vertical" | "break_sharpness" | "path_straightness" | "break_step_count";
+export type CalculationType = "angle" | "distance" | "velocity" | "acceleration" | "frame_delta" | "distance_variance" | "speed_retention" | "lean_from_vertical" | "break_sharpness" | "path_straightness" | "break_step_count" | "catch_made";
 // 'none' = the metric's keypoint indices already span both sides (e.g. hips
 // [23,24]) or reference a center keypoint (nose, hip-center). The analyzer
 // uses base indices verbatim — no mirroring, no side selection.

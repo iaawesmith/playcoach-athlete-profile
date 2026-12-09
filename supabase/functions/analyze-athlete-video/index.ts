@@ -70,6 +70,8 @@ import { computeRouteDepthCalibration, prioritizeRouteDepthCalibration, selected
 import { applyGroundTruthEvents, compareRouteEvents, parseGroundTruthEvents } from './groundTruthEvents.ts'
 import { ageGroup, buildYouthFallback, buildYouthPrompt, checkYouthCoaching, notGradableYouthCoaching, parseYouthResponse, planCues, YOUTH_SYSTEM, type YouthCoaching } from './youthCoaching.ts'
 import { detectSteps, parseBreakSteps, resolveStepBreaks, applyStepBreaks } from './stepDetection.ts'
+import { canonicalPhaseScores } from './canonicalPhases.ts'
+import { catchMade } from './catchMade.ts'
 
 const supabase = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -2797,6 +2799,12 @@ async function calculateAllMetrics(
       phaseId: mapping?.phase_id || null,
     }
 
+    // Catch Made is supplied evidence, independent of pose, scale and detected events.
+    if (mapping?.calculation_type === 'catch_made') {
+      results.push({ ...metric, ...catchMade(context) })
+      continue
+    }
+
     // Skip catch-dependent metrics if no catch
     if (metric.requires_catch && context.catch_included === false) {
       logInfo('metric_skipped', { ...metricContext, reason: 'no_catch' })
@@ -4498,6 +4506,7 @@ async function writeResults(
       drills: youth.drills,
       coach_message: youth.coach_message,
       phase_names: Object.fromEntries(parsePhaseBreakdown(nodeConfig.phase_breakdown).map((p) => [p.id, p.name])),
+      canonical_phase_scores: canonicalPhaseScores(parsePhaseBreakdown(nodeConfig.phase_breakdown), scoreResult.phase_scores, metricResults),
       upload_id: upload.id,
       athlete_id: upload.athlete_id,
       node_id: upload.node_id,
@@ -4652,6 +4661,7 @@ async function handleFeedbackReplay(req: Request, payload: Record<string, unknow
 
 function applyNodeScoring(metrics: any[], nodeMetrics: any[]): any[] {
   return metrics.map((m: any) => {
+    if (m?.keypoint_mapping?.calculation_type === 'catch_made') return m
     if (m?.status !== 'scored' || typeof m.value !== 'number') return m
     const def = nodeMetrics.find((n) => n?.name === m.name)
     const dir = normalizeTargetDirection(def?.target_direction ?? m.target_direction)

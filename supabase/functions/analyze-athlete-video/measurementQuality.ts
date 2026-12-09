@@ -126,7 +126,8 @@ export function measurementCoverageReason(coverage: ReturnType<typeof measuremen
 }
 
 export function measurementCoverage(metrics: QualityMetric[], threshold: number, renormalizeOnSkip = true, phases?: Array<{ id: string; name: string }>) {
-  const active = metrics.filter(metric => metric.active !== false)
+  // Unknown catch evidence is not a technical failure and must not cost coverage or points.
+  const active = metrics.filter(metric => metric.active !== false && !(metric.name === 'Catch Made' && metric.status === 'skipped' && metric.reason === 'no_catch_status'))
   const weight = metricWeight
   const successful = active.filter(metric => metric.status === 'scored' && typeof metric.score === 'number' && Number.isFinite(metric.score))
   const activeWeight = active.reduce((sum, metric) => sum + weight(metric), 0)

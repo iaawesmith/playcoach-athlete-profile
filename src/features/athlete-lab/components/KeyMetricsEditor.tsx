@@ -33,6 +33,7 @@ const TOOLTIPS = {
 };
 
 const CALC_OPTIONS: { value: CalculationType; label: string; desc: string }[] = [
+  { value: "catch_made", label: "CATCH MADE", desc: "Supplied catch outcome only. Caught scores 99; dropped scores 40. No pose keypoints required." },
   { value: "angle", label: "ANGLE", desc: "Degrees at vertex keypoint. Requires 3 keypoints: endpoint → vertex → endpoint." },
   { value: "distance", label: "DISTANCE", desc: "Straight-line distance between 2 keypoints. Requires Reference tab scale calibration for yard conversion." },
   { value: "velocity", label: "VELOCITY", desc: "Speed of keypoint movement. Temporal Window minimum: 3 frames." },
@@ -126,12 +127,14 @@ function getDefaultMapping(): KeypointMapping {
 
 function isKeypointMappingConfigured(km: KeypointMapping | null | undefined): boolean {
   if (!km) return false;
-  return !!(km.calculation_type && km.keypoint_indices.length > 0 && km.phase_id);
+  return !!(km.calculation_type && (km.calculation_type === "catch_made" || km.keypoint_indices.length > 0) && km.phase_id);
 }
 
 function getKeypointValidation(calcType: CalculationType | null, count: number): { valid: boolean; message: string } {
   if (!calcType) return { valid: false, message: "Select a Calculation Type to validate" };
   switch (calcType) {
+    case "catch_made":
+      return { valid: true, message: "Catch outcome supplied with the upload; no keypoints required" };
     case "angle":
       return count === 3
         ? { valid: true, message: "✓ Valid for Angle" }
