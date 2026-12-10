@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
 import { z } from "https://deno.land/x/zod@v3.23.8/mod.ts";
 import { athleteHeightError } from "../_shared/athleteHeight.ts";
+import { insertAthleteUpload } from "../_shared/athleteUpload.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -75,23 +76,16 @@ Deno.serve(async (req) => {
     end_seconds: endSeconds,
   };
 
-  const { data, error } = await supabase
-    .from("athlete_uploads")
-    .insert({
-      athlete_id: athleteId,
-      node_id: nodeId,
-      node_version: nodeVersion,
-      video_url: videoUrl,
-      camera_angle: cameraAngle,
-      start_seconds: startSeconds,
-      end_seconds: endSeconds,
-      analysis_context: context,
-      status: "pending",
-      error_message: null,
-      progress_message: "Queued for analysis...",
-    })
-    .select("id, status, error_message, progress_message, created_at, video_url, node_id, node_version, camera_angle, start_seconds, end_seconds, analysis_context")
-    .single();
+  const { data, error } = await insertAthleteUpload(supabase, {
+    athleteId,
+    nodeId,
+    nodeVersion,
+    videoUrl,
+    cameraAngle,
+    startSeconds,
+    endSeconds,
+    analysisContext: context,
+  });
 
   if (error || !data) {
     return jsonResponse({ error: error?.message ?? "Failed to create upload" }, 500);

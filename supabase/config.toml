@@ -32,3 +32,9 @@ verify_jwt = false
 
 [functions.admin-get-pipeline-result]
 verify_jwt = false
+
+[functions.playcoach-submit-upload]
+verify_jwt = false
+
+[functions.playcoach-get-result]
+verify_jwt = false

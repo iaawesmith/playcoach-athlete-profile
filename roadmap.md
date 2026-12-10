@@ -1,12 +1,18 @@
 # Roadmap
 
+## PlayCoach public upload/result API (Dec 10)
+- [x] Add shared-secret POST submission and GET result endpoints, using the existing athlete_uploads insert trigger and child-safe response allow-list.
+- [x] Add plain-English film-quality advice, CORS, request validation and focused security/mapping tests; 325 tests pass and both deployed OPTIONS responses permit the requested methods/header.
+- [x] Relax active metric weight-total validation to a non-blocking warning without changing any metric weight or scoring.
+- [ ] Live wrong/missing-secret and submission/result checks are blocked until the user saves PLAYCOACH_SHARED_SECRET in Project Settings → Secrets; generated Lovable secrets cannot be copied into the external Vercel app.
+
 ## Canonical phase keys and Catch Made (Dec 9)
 - [x] Back up ten WR nodes before changes; add nullable canonical_phase_scores.
 - [x] Map phase names to four canonical keys, weighted by active phase weight, omitting unscored keys; legacy fields unchanged and result API exposes the additive field.
 - [x] Add context-only Catch Made (weight 5, caught 99/dropped 40); missing/no-ball evidence skips without coverage penalty. Existing library yes maps to caught; solo means no defender, not no ball.
-- [ ] Verify existing metrics unchanged; rerun all ten clips and report canonical keys and aggregate deltas, flagging >3.
+- [x] Verified existing metrics unchanged and reran all ten clips; canonical keys and aggregate deltas were reported, with no move greater than 1 point.
 - [x] Database readback confirms all ten nodes differ only by the appended Catch Made metric; 316 tests pass; analyzer 796f35e8 deployed.
-- [ ] Existing editor insists on total active weight 100 (new totals are 105); separate correction awaits user's decision.
+- [x] User approved relaxing the editor's total-active-weight check to a non-blocking warning; no existing weights are reduced.
 
 ## Youth coaching output (Dec 9)
 - [x] Back up results to zz_results_backup_20261209; add strengths/improvements/drills/coach_message and phase_names; keep legacy feedback.

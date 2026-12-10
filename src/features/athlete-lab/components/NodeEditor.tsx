@@ -117,13 +117,10 @@ function checkCompleteness(node: TrainingNode): BlockingItem[] {
   // Active-only metric checks (inactive metrics are preserved but excluded from scoring)
   const activeMetrics = (node.key_metrics ?? []).filter((m) => m.active !== false);
 
-  // At least 4 active metrics and active weights sum to 100
+  // At least 4 active metrics. Weight totals are advisory only: scoring normalizes
+  // by active weight, so totals such as 105 must not block saving or Set Live.
   if (activeMetrics.length < 4) {
     issues.push({ label: "Metrics", detail: `At least 4 active metrics required (currently ${activeMetrics.length})` });
-  }
-  const totalWeight = activeMetrics.reduce((s, m) => s + m.weight, 0);
-  if (totalWeight !== 100) {
-    issues.push({ label: "Metrics", detail: `Active metric weights must add up to 100% (currently ${totalWeight}%)` });
   }
 
   // Keypoint mapping completeness for each active metric
@@ -1931,9 +1928,9 @@ function ScoringEditor({ metrics, confidenceHandling, onConfidenceHandlingChange
           <h4 className={`${LABEL_CLASS} flex items-center gap-2`}>
             <span className="material-symbols-outlined text-primary-container" style={{ fontSize: 16 }}>pie_chart</span>
             Current Weight Distribution
-            <SectionTooltip tip="Shows how each metric's weight contributes to the overall Mastery Score. Weights are set in the Metrics tab and must total 100%." />
+            <SectionTooltip tip="Shows how each metric's weight contributes to the overall Mastery Score. A total of 100% is a guide; scoring normalizes by total active weight." />
           </h4>
-          <span className={`text-xs font-black px-3 py-1 rounded-full ${weightValid ? "bg-primary-container/15 text-primary-container" : "bg-red-500/15 text-red-400"}`}>
+          <span className={`text-xs font-black px-3 py-1 rounded-full ${weightValid ? "bg-primary-container/15 text-primary-container" : "bg-amber-500/15 text-amber-400"}`}>
             {totalWeight}% {!weightValid && "⚠"}
           </span>
         </div>
@@ -1974,7 +1971,7 @@ function ScoringEditor({ metrics, confidenceHandling, onConfidenceHandlingChange
                   })}
                   <tr className="border-t border-outline-variant/20">
                     <td className="py-2.5 pr-4 text-on-surface font-black uppercase text-[10px] tracking-widest">Total</td>
-                    <td className={`py-2.5 px-3 text-right font-black ${weightValid ? "text-primary-container" : "text-red-400"}`}>{totalWeight}%</td>
+                    <td className={`py-2.5 px-3 text-right font-black ${weightValid ? "text-primary-container" : "text-amber-400"}`}>{totalWeight}%</td>
                     <td className="py-2.5 px-3 text-right text-on-surface-variant">—</td>
                     <td className="py-2.5 pl-3 text-right font-black text-on-surface">{weightValid ? "90.0" : "—"}</td>
                   </tr>

@@ -41,7 +41,13 @@ export function computeCategories(node: TrainingNode): ReadinessCategory[] {
     : `${activeMetrics.length} active metrics defined (min 4)`;
   metricsChecks.push({ label: activeCountLabel, pass: activeMetrics.length >= 4 });
   const metricWeightSum = activeMetrics.reduce((s, m) => s + m.weight, 0);
-  metricsChecks.push({ label: `Active weights sum to ${metricWeightSum}% (must be 100%)`, pass: metricWeightSum === 100 });
+  metricsChecks.push({
+    label: metricWeightSum === 100
+      ? "Active weights sum to 100%"
+      : `Active weights sum to ${metricWeightSum}% (100% is a guide; scoring normalizes by total active weight)`,
+    pass: metricWeightSum === 100,
+    warning: true,
+  });
   const allMapped = activeMetrics.every(m => m.keypoint_mapping?.calculation_type && (m.keypoint_mapping.calculation_type === "catch_made" || (m.keypoint_mapping.keypoint_indices?.length ?? 0) > 0));
   metricsChecks.push({ label: "All active metrics have keypoint mapping", pass: allMapped });
   const confidenceErrors = metricConfidenceErrors(allMetrics);
