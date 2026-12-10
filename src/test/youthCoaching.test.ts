@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ageGroup, buildYouthFallback, buildYouthPrompt, checkYouthCoaching, planCues } from '../../supabase/functions/analyze-athlete-video/youthCoaching'
+import { FILLER, pinSpecificAdvice, ageGroup, buildYouthFallback, buildYouthPrompt, checkYouthCoaching, planCues } from '../../supabase/functions/analyze-athlete-video/youthCoaching'
 
 const metrics = [
   { name: 'Plant Leg Extension', status: 'scored', score: 62, weight: 20, value: 147.61 },
@@ -40,6 +40,26 @@ describe('youth coaching', () => {
       expect(checkYouthCoaching(buildYouthFallback(planCues(metrics, route)), { route }).violations).toEqual([])
     }
     expect(checkYouthCoaching(buildYouthFallback(planCues([], 'Go')), { route: 'Go' }).violations).toEqual([])
+  })
+  it('a high-scoring rep still works on its lowest-scoring metric', () => {
+    const high = [
+      { name: 'Torso Angle at Release', status: 'scored', score: 85, weight: 32 },
+      { name: 'Stride Consistency', status: 'scored', score: 93, weight: 20 },
+      { name: 'Plant Leg Extension', status: 'scored', score: 92, weight: 38 },
+    ]
+    const plan = planCues(high, 'Slant')
+    expect(plan.improvements[0].fix).toBe('Get your chest further over your toes as you start.')
+    expect(plan.strengths.map((c) => c.good)).not.toContain('You came off the line low and strong.')
+    const pinned = pinSpecificAdvice({ ...good, improvements: ['Keep doing what you did.'], drills: ['Run slants again.'] }, plan)
+    expect(pinned.improvements[0]).toBe('Get your chest further over your toes as you start.')
+    expect(pinned.drills[0]).toMatch(/^Lean starts/)
+  })
+  it.each(['Keep doing what you did on your slant.', 'Keep it up!', 'Do it again.', 'Make it a habit every time.', 'Run slants again and try to be smooth.'])('rejects filler advice: %s', (line) => {
+    expect(checkYouthCoaching({ ...good, improvements: [line] }, { route: 'Slant' }).passed).toBe(false)
+  })
+  it('no cue-table advice is filler', () => {
+    const plan = planCues([], 'Go')
+    expect(buildYouthFallback(plan).improvements[0]).not.toMatch(FILLER)
   })
   it('reads an age band when present', () => {
     expect(ageGroup({ age_band: '6-8' })).toBe('younger')

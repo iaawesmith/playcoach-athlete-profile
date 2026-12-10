@@ -68,7 +68,7 @@ import { signedLeanDegrees, median as medianOf, pairOrientation, sideCollapseChe
 import { measurementFailure, gateStoredMeasurements, measurementCoverage, measurementCoverageReason, notGradableFeedback, gradedReliabilityWindow, summarizeKeypointConfidence } from './measurementQuality.ts'
 import { computeRouteDepthCalibration, prioritizeRouteDepthCalibration, selectedCalibrationMetadata } from './routeDepthCalibration.ts'
 import { applyGroundTruthEvents, compareRouteEvents, parseGroundTruthEvents } from './groundTruthEvents.ts'
-import { ageGroup, buildYouthFallback, buildYouthPrompt, checkYouthCoaching, notGradableYouthCoaching, parseYouthResponse, planCues, YOUTH_SYSTEM, type YouthCoaching } from './youthCoaching.ts'
+import { ageGroup, buildYouthFallback, buildYouthPrompt, checkYouthCoaching, notGradableYouthCoaching, parseYouthResponse, pinSpecificAdvice, planCues, YOUTH_SYSTEM, type YouthCoaching } from './youthCoaching.ts'
 import { detectSteps, parseBreakSteps, resolveStepBreaks, applyStepBreaks } from './stepDetection.ts'
 import { canonicalPhaseScores } from './canonicalPhases.ts'
 import { catchMade } from './catchMade.ts'
@@ -4934,7 +4934,8 @@ async function generateYouthCoaching(nodeConfig: any, scoreResult: any, metricRe
       response = ''
       logWarn('youth_coaching_call_failed', { error: err instanceof Error ? err.message : String(err) })
     }
-    const parsed = parseYouthResponse(response)
+    const raw = parseYouthResponse(response)
+    const parsed = raw ? pinSpecificAdvice(raw, plan) : null
     const check = checkYouthCoaching(parsed, opts)
     attempts.push({ prompt, response, violations: check.violations })
     if (check.passed && parsed) {
