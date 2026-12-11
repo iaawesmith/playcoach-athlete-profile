@@ -3,8 +3,10 @@
 Strategy:
   - Sample frames evenly across the clip, run pose on them (IMAGE mode).
   - If the median athlete height is >= MIN_ATHLETE_HEIGHT_FRAC (20%) of frame height, skip zoom.
-  - Missed probes are retried on an athlete-sized crop around the position
-    interpolated from detected probes; trailing gaps are extended to the last frame.
+  - The athlete is tracked through the window every few frames on athlete-sized
+    crops centred on the predicted (moving) hip, seeded by the most typical
+    full-frame detection. Zoom sizes and paths only when every quarter of the
+    window holds a tracked probe; otherwise one consistent fallback: no zoom.
   - Follow short-segment athlete boxes, interpolate and smooth local crops.
     Resize cropped region back to original (W, H).
   - fill ratio is reported as athlete height / frame height (area against a
@@ -129,43 +131,31 @@ def _decide_with_probe(
             framing.athlete_height(pf.keypoints, pf.scores),
         )
 
-    info = {i: summary(pf) for i, pf in zip(idxs, sample_results)}
-    heights = [v[2] for v in info.values() if v[2] is not None]
-    med_h = framing.median(heights)
+    full = {i: summary(pf) for i, pf in zip(idxs, sample_results)}
+    seeds = {i: v for i, v in full.items() if v[0] is not None and v[1] is not None and v[2]}
+
+    # Track the athlete through the window: each check is centred on where the
+    # athlete is moving (latest accepted hips), never a fixed point.
+    from .pose import _detect_on_crop
+
+    def detect_crop(i: int, rect: dict[str, int]):
+        got = summary(_detect_on_crop(engine, frames[i], rect))
+        return got if got[0] is not None and got[1] is not None and got[2] else None
+
+    track, attempts = framing.track_probes(n, seeds, detect_crop, width, height, MAX_FACTOR)
+    state.probe_attempts.extend(attempts)
+    tried = {a["frame"] for a in attempts if a["kind"] == "track"}
+    info = {i: track.get(i, (None, None, None)) for i in sorted(set(idxs) | set(track))}
+    med_h = framing.median([v[2] for v in track.values()])
     state.athlete_height = med_h
 
-    # Retry missed probes on an athlete-sized crop around the interpolated position.
-    retried: dict[int, dict[str, int]] = {}
-    if med_h:
-        from .pose import _detect_on_crop
-        good = [(i, v[1]) for i, v in sorted(info.items()) if v[1] is not None]
-        for i in idxs:
-            if info[i][0] is not None and info[i][1] is not None:
-                continue
-            pred = framing.interpolate_hip(good, i)
-            if pred is None:
-                continue
-            rect = framing.recovery_crop(pred, med_h, width, height, MAX_FACTOR)
-            pf = _detect_on_crop(engine, frames[i], rect)
-            got = summary(pf)
-            ok = got[0] is not None and got[1] is not None and framing.accept_recovery(
-                got[2], got[1], pred, med_h, max(1, min((abs(i - g[0]) for g in good), default=1))
-            )
-            retried[i] = rect
-            state.probe_attempts.append({"frame": i, "kind": "probe_retry", "crop": rect, "recovered": ok})
-            if ok:
-                info[i] = got
-        heights = [v[2] for v in info.values() if v[2] is not None]
-        med_h = framing.median(heights)
-        state.athlete_height = med_h
-
-    for i in idxs:
+    for i in sorted(info):
         b, hip, h = info[i]
         state.probes.append({
             "frame": i,
             "detected": b is not None,
-            "retried": i in retried,
-            "retry_crop": retried.get(i),
+            "source": "full_frame" if i in seeds and seeds[i] == info[i] else ("tracked" if b is not None else "missed"),
+            "retried": i in tried,
             "box": [round(v, 1) for v in b] if b else None,
             "hip": [round(v, 1) for v in hip] if hip else None,
             "height_px": round(h, 1) if h else None,
@@ -177,6 +167,21 @@ def _decide_with_probe(
     if med_h is None:
         state.applied = False
         state.reason = "no reliable athlete box in probe frames"
+        state.mean_conf_after = state.mean_conf_before
+        return frames, state
+
+    in_frame = framing.predicted_exit_frame(track, n, width, height)
+    # One tracker gap is tolerated at the end of the in-frame span (catch and
+    # frame-edge frames), so the gate does not flip on a single late probe.
+    coverage = framing.probe_coverage(list(track), max(1, in_frame - framing.TRACK_MAX_GAP))
+    if not all(coverage):
+        # Fallback: one consistent framing (no zoom) instead of sizing from a
+        # partial track that small encoding differences can change.
+        state.applied = False
+        state.reason = (
+            f"probe coverage incomplete ({sum(coverage)}/{len(coverage)} window segments tracked); no zoom"
+        )
+        state.path = {"coverage": coverage, "in_frame_until": in_frame, "tracked_frames": sorted(track), "mode": "none"}
         state.mean_conf_after = state.mean_conf_before
         return frames, state
 
@@ -196,6 +201,9 @@ def _decide_with_probe(
     crop_rects = framing.following_crop_path([(i, v[0]) for i, v in sorted(info.items()) if v[0] is not None], n, width, height, MAX_FACTOR)
     state.path = {
         "union_box": [round(v, 1) for v in union] if union else None,
+        "coverage": coverage,
+        "in_frame_until": in_frame,
+        "tracked_frames": sorted(track),
         "extended_to_last_frame": extended_to,
         "margin_px": round(med_h, 1),
         "fit_factor": round(fit, 4) if fit else None,

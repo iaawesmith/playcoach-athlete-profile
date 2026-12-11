@@ -211,3 +211,8 @@
 - [x] Batch 8b: nine short code-verified guide pages (eight tabs + new-route checklist), original node knowledge in read-only Archive; real Slant 103 archived pages/cues preserved, entire node unchanged; desktop/mobile and Run Analysis help verified, 171 tests/build OK, fba7237f… matches (94). No scoring/service/node writes. Stopped after 8b.
 - [x] Event detection fixes: acceleration snap fallback, clip-relative break fallback (body-size depth when scale is flat), chest-height converging-reach catch. Stored-data: In 98 and Slant 94 unchanged, fba7237f… PASS; 192 tests.
 - [x] Event detection fresh runs on all sideline clips + Slant; Go twice identical (63). Open: Post tracking lost before break; upload trigger drops runs when many are queued.
+
+## Auto-zoom tracked probes (approved 2026-12-11)
+- [x] Probe follow-ups track the moving athlete; coverage gate; no-zoom fallback; 37 pose-service tests. Local check: full 4.7s vs trimmed 3.5s at 0-3.5s now zoom 1.536x vs 1.512x (was 1.578x vs 3.108x).
+- [ ] User deploys pose service from Cloud Shell — waiting on user
+- [ ] Then: acceptance test (both files, 0-3.5s, Plant Leg Extension side by side), ten-clip before/after aggregates vs board, flag >10-point moves, check Wheel release / Cross separation / Corner+Out plant

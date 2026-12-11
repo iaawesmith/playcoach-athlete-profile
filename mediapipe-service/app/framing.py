@@ -459,3 +459,136 @@ def robust_validate(
             del pool[worst]
             changed = True
     return rejected
+
+
+# --- Probe tracking (auto-zoom sizing) ---------------------------------------
+# Probe frames are tracked through the window every TRACK_STEP frames: each
+# check is centred where the athlete is moving (prediction from the latest
+# accepted hips), never a point fixed from the first detections.
+TRACK_STEP = 3
+# Tracking stops after this many frames without an accepted detection.
+TRACK_MAX_GAP = 15
+# A crop miss is retried once on a crop this many times larger.
+TRACK_WIDEN = 2.0
+# Auto-zoom commits to a size/path only when every one of this many equal
+# segments of the window has at least one accepted probe.
+COVERAGE_SEGMENTS = 4
+
+# Tracked detections may differ in height from the recent track by this factor
+# (box height swings with stride and crouch; one early mis-sized seed must not
+# make every later true detection look wrong).
+TRACK_HEIGHT_RATIO = 2.5
+
+Sample = tuple[Box, tuple[float, float], float]  # box, hip, height
+
+
+def accept_tracked(
+    h: float | None, hip: tuple[float, float] | None,
+    pred: tuple[float, float] | None, ref_h: float | None, steps: int,
+) -> bool:
+    """Tracking acceptance: hip near the moving prediction, height within a
+    factor TRACK_HEIGHT_RATIO of the recent track."""
+    if h is None or hip is None or not ref_h or pred is None:
+        return False
+    if not (ref_h / TRACK_HEIGHT_RATIO <= h <= ref_h * TRACK_HEIGHT_RATIO):
+        return False
+    limit = MAX_HIP_JUMP_BODY_HEIGHTS * max(ref_h, h) * max(1, steps)
+    return ((hip[0] - pred[0]) ** 2 + (hip[1] - pred[1]) ** 2) ** 0.5 <= limit
+
+
+def _recent_height(track: dict[int, Sample], k: int = 5) -> float | None:
+    hs = [track[i][2] for i in sorted(track)[-k:]]
+    return median(hs)
+
+
+def _track_pass(order, track, full, detect_crop, width, height, max_factor):
+    """Walk `order` (frame indices, monotonic) extending `track` in place."""
+    sign = 1 if len(order) < 2 or order[1] > order[0] else -1
+    last = None
+    attempts = []
+    for t in order:
+        if t in track:
+            last = t
+            continue
+        if last is not None and abs(t - last) > TRACK_MAX_GAP:
+            break
+        known = sorted(track.items(), key=lambda kv: kv[0] * sign)
+        good = [(i * sign, s[1]) for i, s in known]
+        pred = predict_hip(good, t * sign)
+        ref_h = _recent_height(dict(known[-5:]))
+        if pred is None or not ref_h:
+            break
+        steps = abs(t - last) if last is not None else 1
+        cand = full.get(t)
+        if cand and accept_tracked(cand[2], cand[1], pred, ref_h, steps):
+            track[t] = cand
+            last = t
+            attempts.append({"frame": t, "kind": "track_full", "crop": None, "recovered": True})
+            continue
+        ok = False
+        for mult in (RECOVERY_CROP_HEIGHT_MULT, RECOVERY_CROP_HEIGHT_MULT * TRACK_WIDEN):
+            rect = recovery_crop(pred, ref_h, width, height, max_factor, mult)
+            got = detect_crop(t, rect)
+            ok = bool(got) and accept_tracked(got[2], got[1], pred, ref_h, steps)
+            attempts.append({"frame": t, "kind": "track", "crop": rect, "recovered": ok})
+            if ok:
+                track[t] = got
+                last = t
+                break
+    return attempts
+
+
+def track_probes(
+    n: int,
+    full: dict[int, Sample],
+    detect_crop,
+    width: int,
+    height: int,
+    max_factor: float,
+    step: int = TRACK_STEP,
+) -> tuple[dict[int, Sample], list[dict]]:
+    """Track the athlete through probe frames 0..n-1 (every `step`, plus every
+    frame that has a full-frame detection). The seed is the full-frame detection
+    whose height agrees best with the others (median), so one false detection
+    cannot anchor the track. Returns accepted samples and the attempts made.
+    `detect_crop(frame, rect)` -> Sample | None in original coordinates."""
+    if n <= 0 or not full:
+        return {}, []
+    med = median([s[2] for s in full.values()])
+    seed = min(full, key=lambda i: (abs(full[i][2] - med), i))
+    track: dict[int, Sample] = {seed: full[seed]}
+    grid = sorted(set(range(0, n, step)) | set(full) | {n - 1})
+    fwd = [t for t in grid if t >= seed]
+    back = [t for t in reversed(grid) if t <= seed]
+    attempts = _track_pass(fwd, track, full, detect_crop, width, height, max_factor)
+    attempts += _track_pass(back, track, full, detect_crop, width, height, max_factor)
+    return track, attempts
+
+
+def predicted_exit_frame(track: dict[int, Sample], n: int, width: int, height: int) -> int:
+    """First frame after the track where the athlete's predicted hip has left the
+    picture (n when it stays in). Frames after the exit cannot hold the athlete,
+    so they are not required for coverage."""
+    if not track:
+        return n
+    good = [(i, track[i][1]) for i in sorted(track)]
+    for t in range(good[-1][0] + 1, n):
+        p = predict_hip(good, t)
+        if p is None:
+            break
+        if not (0 <= p[0] <= width and 0 <= p[1] <= height):
+            return t
+    return n
+
+
+def probe_coverage(frames: Sequence[int], n: int, segments: int = COVERAGE_SEGMENTS) -> list[bool]:
+    """Per equal segment of frames 0..n-1: does it hold at least one accepted probe?
+    Pass n = the predicted exit frame to judge only the frames the athlete is in."""
+    if n <= 0:
+        return [False] * segments
+    segments = max(1, min(segments, n))
+    hit = [False] * segments
+    for f in frames:
+        if 0 <= f < n:
+            hit[min(segments - 1, f * segments // n)] = True
+    return hit

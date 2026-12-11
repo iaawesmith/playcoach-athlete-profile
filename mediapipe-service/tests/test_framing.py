@@ -234,3 +234,62 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             fn()
             print("pass", name)
+
+
+def _runner(x0, vx, h=200.0):
+    def at(i):
+        x = x0 + vx * i
+        return ((x - 40, 1000 - h, x + 40, 1000.0), (x, 900.0), h)
+    return at
+
+
+def test_track_follows_moving_athlete_from_single_seed():
+    at = _runner(500, 20)
+    calls = []
+
+    def detect(i, rect):
+        calls.append((i, rect))
+        hx = at(i)[1][0]
+        return at(i) if rect["x"] <= hx <= rect["x"] + rect["w"] else None
+
+    track, _ = f.track_probes(60, {26: at(26)}, detect, 3840, 2160, 6.0)
+    assert min(track) <= 2 and max(track) >= 57
+    # Crops move with the athlete instead of staying on one point.
+    xs = {r["x"] for _, r in calls}
+    assert len(xs) > 10
+
+
+def test_track_seed_ignores_outlier_full_frame_detection():
+    at = _runner(500, 10)
+    bogus = ((3000, 100, 3020, 140), (3010.0, 120.0), 40.0)
+    full = {0: at(0), 12: at(12), 13: bogus, 24: at(24)}
+    track, _ = f.track_probes(30, full, lambda i, r: at(i), 3840, 2160, 6.0)
+    assert 13 not in track or track[13] != bogus
+    assert track[12] == at(12)
+
+
+def test_track_stops_after_gap_without_detections():
+    at = _runner(500, 10)
+    track, _ = f.track_probes(90, {0: at(0)}, lambda i, r: at(i) if i < 30 else None, 3840, 2160, 6.0)
+    assert max(track) < 30
+
+
+def test_coverage_requires_every_segment():
+    assert f.probe_coverage([0, 30, 60, 99], 100) == [True] * 4
+    assert f.probe_coverage([0, 10, 26], 100) == [True, True, False, False]
+    assert f.probe_coverage([0, 1, 2], 3) == [True, True, True]
+
+
+def test_track_accepts_true_athlete_after_undersized_seed():
+    at = _runner(500, 20, h=350.0)
+    seed = ((480, 820, 520, 1000), (500.0, 900.0), 173.0)
+    track, _ = f.track_probes(45, {0: seed}, lambda i, r: at(i), 3840, 2160, 6.0)
+    assert max(track) >= 42
+
+
+def test_exit_frame_excuses_frames_after_athlete_leaves():
+    at = _runner(-500, 50)
+    track = {i: at(i) for i in range(60, 73, 3)}
+    exit_t = f.predicted_exit_frame(track, 105, 3840, 2160)
+    assert 86 <= exit_t <= 88
+    assert f.predicted_exit_frame({0: _runner(500, 0)(0)}, 50, 3840, 2160) == 50
