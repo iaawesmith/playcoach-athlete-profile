@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FILLER, pinSpecificAdvice, ageGroup, buildYouthFallback, buildYouthPrompt, checkYouthCoaching, planCues } from '../../supabase/functions/analyze-athlete-video/youthCoaching'
+import { FILLER, pinSpecificAdvice, athleteBand, planHistory, buildYouthFallback, buildYouthPrompt, checkYouthCoaching, planCues } from '../../supabase/functions/analyze-athlete-video/youthCoaching'
 
 const metrics = [
   { name: 'Plant Leg Extension', status: 'scored', score: 62, weight: 20, value: 147.61 },
@@ -12,7 +12,7 @@ const good = { strengths: ['You came off the line low and strong.'], improvement
 
 describe('youth coaching', () => {
   it('prompt carries no numbers, metric names or skipped metrics', () => {
-    const prompt = buildYouthPrompt(planCues(metrics, 'Out'), 'unknown')
+    const prompt = buildYouthPrompt(planCues(metrics, 'Out'), 'ages_10_12')
     expect(prompt).not.toMatch(/\d+\.\d|°|%/)
     for (const n of ['Plant Leg Extension', 'Torso Angle', 'Stride Consistency', 'Break Step Count', 'Stem Path']) expect(prompt).not.toContain(n)
     expect(prompt).toContain('Bend your plant knee a little more when you cut.')
@@ -61,9 +61,60 @@ describe('youth coaching', () => {
     const plan = planCues([], 'Go')
     expect(buildYouthFallback(plan).improvements[0]).not.toMatch(FILLER)
   })
-  it('reads an age band when present', () => {
-    expect(ageGroup({ age_band: '6-8' })).toBe('younger')
-    expect(ageGroup({ age_band: '9-12' })).toBe('older')
-    expect(ageGroup({ athlete_level: 'high_school' })).toBe('unknown')
+  it('reads the front-end bands', () => {
+    expect(athleteBand({ athlete_level: 'Ages 6-9' })).toBe('ages_6_9')
+    expect(athleteBand({ athlete_level: 'Ages 10-12' })).toBe('ages_10_12')
+    expect(athleteBand({ athlete_level: 'Freshman' })).toBe('freshman')
+    expect(athleteBand({ athlete_level: 'JV' })).toBe('jv')
+    expect(athleteBand({ athlete_level: 'Varsity' })).toBe('varsity')
+    expect(athleteBand({ athlete_level: 'unknown' })).toBe('ages_10_12')
+  })
+  it('high school voice may say stem; kids may not', () => {
+    const out = { ...good, improvements: ['Run a true stem to the breakpoint.'] }
+    expect(checkYouthCoaching(out, { route: 'Out', band: 'varsity' }).passed).toBe(true)
+    expect(checkYouthCoaching(out, { route: 'Out', band: 'ages_6_9' }).passed).toBe(false)
+  })
+})
+
+describe('coaching history', () => {
+  const s = (release: number, stem = 90, brk = 90, c = 99) => ({ scores: { release, stem, break: brk, catch: c }, improvements: ['Get your chest further over your toes as you start.'] })
+  it('first rep: no comparison allowed', () => {
+    const h = planHistory({ release: 80 }, [])
+    expect(h.firstRep).toBe(true)
+    expect(checkYouthCoaching({ ...good, coach_message: 'Great job. You did better than last time.' }, { route: 'Slant', history: h }).passed).toBe(false)
+  })
+  it('a change under 10 points is noise', () => {
+    const h = planHistory({ release: 89, stem: 90, break: 90, catch: 99 }, [s(80)])
+    expect(h.improved).toEqual([])
+    expect(h.lastFocus).toEqual({ phase: 'release', moved: false })
+    expect(checkYouthCoaching({ ...good, coach_message: 'Great job. Your start improved.' }, { route: 'Slant', history: h }).passed).toBe(false)
+  })
+  it('10+ points counts as progress', () => {
+    const h = planHistory({ release: 90, stem: 90, break: 90, catch: 99 }, [s(80)])
+    expect(h.improved).toEqual(['release'])
+    expect(h.lastFocus?.moved).toBe(true)
+  })
+  it('a strict trend across three sessions counts', () => {
+    expect(planHistory({ release: 86 }, [s(80), s(83)]).improved).toEqual(['release'])
+    expect(planHistory({ release: 86 }, [s(83)]).improved).toEqual([])
+  })
+  it('a meaningful drop becomes the focus and is never called worse', () => {
+    const h = planHistory({ release: 95, stem: 95, break: 70, catch: 99 }, [s(95, 95, 90)])
+    expect(h.dropped).toEqual(['break'])
+    const plan = planCues([
+      { name: 'Torso Angle at Release', status: 'scored', score: 60, weight: 30 },
+      { name: 'Plant Leg Extension', status: 'scored', score: 75, weight: 30 },
+    ], 'Slant', h.dropped)
+    expect(plan.improvements[0].fix).toBe('Bend your plant knee a little more when you cut.')
+    expect(checkYouthCoaching({ ...good, coach_message: 'Nice rep. Your cut got worse.' }, { route: 'Slant', history: h }).passed).toBe(false)
+  })
+  it('persistence from the third session, and fallbacks pass for every band', () => {
+    const h = planHistory({ release: 90 }, [s(80), s(81)])
+    expect(h.persistence).toBe(true)
+    for (const band of ['ages_6_9', 'ages_10_12', 'freshman', 'jv', 'varsity'] as const) {
+      for (const hist of [null, h, planHistory({ release: 85 }, [s(84)])]) {
+        expect(checkYouthCoaching(buildYouthFallback(planCues(metrics, 'Slant'), band, hist), { route: 'Slant', band, history: hist }).violations).toEqual([])
+      }
+    }
   })
 })

@@ -68,7 +68,7 @@ import { signedLeanDegrees, median as medianOf, pairOrientation, sideCollapseChe
 import { measurementFailure, gateStoredMeasurements, measurementCoverage, measurementCoverageReason, notGradableFeedback, gradedReliabilityWindow, summarizeKeypointConfidence } from './measurementQuality.ts'
 import { computeRouteDepthCalibration, prioritizeRouteDepthCalibration, selectedCalibrationMetadata } from './routeDepthCalibration.ts'
 import { applyGroundTruthEvents, compareRouteEvents, parseGroundTruthEvents } from './groundTruthEvents.ts'
-import { ageGroup, buildYouthFallback, buildYouthPrompt, checkYouthCoaching, notGradableYouthCoaching, parseYouthResponse, pinSpecificAdvice, planCues, YOUTH_SYSTEM, type YouthCoaching } from './youthCoaching.ts'
+import { athleteBand, buildYouthFallback, buildYouthPrompt, checkYouthCoaching, notGradableYouthCoaching, parseYouthResponse, pinSpecificAdvice, planCues, planHistory, youthSystem, type PastSession, type YouthCoaching } from './youthCoaching.ts'
 import { detectSteps, parseBreakSteps, resolveStepBreaks, applyStepBreaks } from './stepDetection.ts'
 import { canonicalPhaseScores } from './canonicalPhases.ts'
 import { catchMade } from './catchMade.ts'
@@ -1479,7 +1479,7 @@ Deno.serve(async (req) => {
         feedbackLength: feedback.length,
       })
     }
-    const youth = await generateYouthCoaching(nodeConfig, scoreResult, metricResults, context)
+    const youth = await generateYouthCoaching(nodeConfig, scoreResult, metricResults, context, upload)
 
     // STEP 12: Write results
     await ensureNotCancelled(upload.id)
@@ -4912,39 +4912,60 @@ async function handleModelComparison(req: Request, payload: Record<string, any>)
 // Athlete-facing fields for young athletes. The model sees body cues only (no
 // numbers or metric names); responses are checked, retried once, then replaced
 // by the cue-table fallback. Does not touch scores or the legacy feedback.
-async function generateYouthCoaching(nodeConfig: any, scoreResult: any, metricResults: any[], context: any): Promise<{ coaching: YouthCoaching; diagnostics: Record<string, unknown> }> {
+// Previous completed results for the same athlete and route, oldest first. Read-only.
+async function loadRouteHistory(upload: any): Promise<PastSession[]> {
+  if (!upload?.athlete_id || !upload?.node_id) return []
+  const { data, error } = await supabase
+    .from('athlete_lab_results')
+    .select('canonical_phase_scores, improvements, analyzed_at')
+    .eq('athlete_id', upload.athlete_id)
+    .eq('node_id', upload.node_id)
+    .neq('upload_id', upload.id)
+    .not('aggregate_score', 'is', null)
+    .order('analyzed_at', { ascending: false })
+    .limit(10)
+  if (error) {
+    logWarn('youth_history_lookup_failed', { error: error.message })
+    return []
+  }
+  return (data ?? []).reverse().map((r: any) => ({ scores: r.canonical_phase_scores ?? null, improvements: r.improvements }))
+}
+
+async function generateYouthCoaching(nodeConfig: any, scoreResult: any, metricResults: any[], context: any, upload: any = null): Promise<{ coaching: YouthCoaching; diagnostics: Record<string, unknown> }> {
   if (scoreResult.result_status === 'not_gradable') {
     return { coaching: notGradableYouthCoaching(), diagnostics: { status: 'SKIPPED', skipped_reason: 'not_gradable' } }
   }
   const route = String(nodeConfig.name ?? '').trim()
-  const plan = planCues(metricResults, route)
-  const age = ageGroup(context ?? {})
+  const current = canonicalPhaseScores(parsePhaseBreakdown(nodeConfig.phase_breakdown), scoreResult.phase_scores, metricResults) as Record<string, unknown>
+  const history = planHistory(current, await loadRouteHistory(upload))
+  const plan = planCues(metricResults, route, history.dropped)
+  const age = athleteBand(context ?? {})
   const solo = normalizePeopleInVideo(context?.people_in_video) === 'solo'
   const metricNames = (Array.isArray(nodeConfig.key_metrics) ? nodeConfig.key_metrics : []).map((m: any) => String(m?.name ?? '')).filter(Boolean)
-  const opts = { metricNames, route, solo }
+  const opts = { metricNames, route, solo, band: age, history }
   const coachModel = resolveCoachModel(nodeConfig, await loadWorkspaceCoachModel(), null)
   const attempts: Array<{ prompt: string; response: string; violations: string[] }> = []
   let note = ''
   for (let i = 0; i < 2; i++) {
-    const prompt = buildYouthPrompt(plan, age, note)
+    const prompt = buildYouthPrompt(plan, age, note, history)
     let response = ''
     try {
-      response = (await callCoachModel(coachModel, YOUTH_SYSTEM, prompt, { nodeId: nodeConfig.id, purpose: 'youth_coaching' })).text
+      response = (await callCoachModel(coachModel, youthSystem(age), prompt, { nodeId: nodeConfig.id, purpose: 'youth_coaching' })).text
     } catch (err) {
       response = ''
       logWarn('youth_coaching_call_failed', { error: err instanceof Error ? err.message : String(err) })
     }
     const raw = parseYouthResponse(response)
-    const parsed = raw ? pinSpecificAdvice(raw, plan) : null
+    const parsed = raw ? pinSpecificAdvice(raw, plan, age, history) : null
     const check = checkYouthCoaching(parsed, opts)
     attempts.push({ prompt, response, violations: check.violations })
     if (check.passed && parsed) {
-      return { coaching: parsed, diagnostics: { status: 'COMPLETE', model: coachModel.model, age_group: age, attempts, fallback_used: false } }
+      return { coaching: parsed, diagnostics: { status: 'COMPLETE', model: coachModel.model, age_band: age, history, attempts, fallback_used: false } }
     }
     note = `\n\nYOUR PREVIOUS ANSWER WAS REJECTED for: ${check.violations.join('; ')}. Write it again from scratch without those problems.`
   }
-  const fallback = buildYouthFallback(plan)
-  return { coaching: fallback, diagnostics: { status: 'COMPLETE', model: coachModel.model, age_group: age, attempts, fallback_used: true, fallback_check: checkYouthCoaching(fallback, opts) } }
+  const fallback = buildYouthFallback(plan, age, history)
+  return { coaching: fallback, diagnostics: { status: 'COMPLETE', model: coachModel.model, age_band: age, history, attempts, fallback_used: true, fallback_check: checkYouthCoaching(fallback, opts) } }
 }
 
 // Runs the model, checks the response (level-of-play words always, other

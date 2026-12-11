@@ -9,3 +9,5 @@ type: constraint
 - Drills match that improvement and name a setup, a focus and a rep count — never "run the route again".
 - Banned in improvements/drills: "keep doing what you did", "keep it up", "do it again", "make it a habit", or any ask to simply repeat the rep.
 - Wording only: never change metrics, targets, tolerances, weights or scoring for this.
+- Coaching adapts to band (Ages 6-9 playful game drills; Ages 10-12 plain; Freshman/JV/Varsity direct, football vocabulary OK, still no numbers/metric names/targets). Grading never changes by age.
+- History = same athlete, same route, prior completed results. Mention change only at ≥10 phase points or a trend over 3+ sessions; never compare on a first rep; never say they got worse (a meaningful drop becomes this rep's focus); praise persistence on repeat sessions.
