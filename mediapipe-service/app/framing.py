@@ -470,9 +470,12 @@ TRACK_STEP = 3
 TRACK_MAX_GAP = 15
 # A crop miss is retried once on a crop this many times larger.
 TRACK_WIDEN = 2.0
-# Auto-zoom commits to a size/path only when every one of this many equal
-# segments of the window has at least one accepted probe.
+# The window is split into this many equal segments for coverage.
 COVERAGE_SEGMENTS = 4
+# Segments that must hold an accepted probe for "full" coverage. Fewer (but at
+# least one) still zooms from the tracked segments ("partial"); only zero
+# tracked segments falls back to no zoom.
+COVERAGE_REQUIRED = 3
 
 # Tracked detections may differ in height from the recent track by this factor
 # (box height swings with stride and crouch; one early mis-sized seed must not
@@ -579,6 +582,15 @@ def predicted_exit_frame(track: dict[int, Sample], n: int, width: int, height: i
         if not (0 <= p[0] <= width and 0 <= p[1] <= height):
             return t
     return n
+
+
+def coverage_mode(coverage: Sequence[bool], required: int = COVERAGE_REQUIRED) -> str:
+    """'full' when at least `required` segments are tracked, 'partial' when some
+    are, 'none' when none are (the only case that skips zoom)."""
+    hits = sum(1 for c in coverage if c)
+    if hits == 0:
+        return "none"
+    return "full" if hits >= min(required, len(coverage)) else "partial"
 
 
 def probe_coverage(frames: Sequence[int], n: int, segments: int = COVERAGE_SEGMENTS) -> list[bool]:

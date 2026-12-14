@@ -293,3 +293,17 @@ def test_exit_frame_excuses_frames_after_athlete_leaves():
     exit_t = f.predicted_exit_frame(track, 105, 3840, 2160)
     assert 86 <= exit_t <= 88
     assert f.predicted_exit_frame({0: _runner(500, 0)(0)}, 50, 3840, 2160) == 50
+
+
+def test_coverage_mode_three_of_four_is_full():
+    assert f.coverage_mode([True, True, True, False]) == "full"
+    assert f.coverage_mode([True] * 4) == "full"
+
+
+def test_coverage_mode_partial_still_zooms():
+    assert f.coverage_mode([True, True, False, False]) == "partial"
+    assert f.coverage_mode([False, False, False, True]) == "partial"
+
+
+def test_coverage_mode_none_only_when_nothing_tracked():
+    assert f.coverage_mode([False] * 4) == "none"

@@ -5,8 +5,9 @@ Strategy:
   - If the median athlete height is >= MIN_ATHLETE_HEIGHT_FRAC (20%) of frame height, skip zoom.
   - The athlete is tracked through the window every few frames on athlete-sized
     crops centred on the predicted (moving) hip, seeded by the most typical
-    full-frame detection. Zoom sizes and paths only when every quarter of the
-    window holds a tracked probe; otherwise one consistent fallback: no zoom.
+    full-frame detection. Coverage of 3/4 window quarters is "full"; fewer
+    still zooms from the tracked quarters ("partial"); no zoom only when no
+    quarter is tracked.
   - Follow short-segment athlete boxes, interpolate and smooth local crops.
     Resize cropped region back to original (W, H).
   - fill ratio is reported as athlete height / frame height (area against a
@@ -174,14 +175,12 @@ def _decide_with_probe(
     # One tracker gap is tolerated at the end of the in-frame span (catch and
     # frame-edge frames), so the gate does not flip on a single late probe.
     coverage = framing.probe_coverage(list(track), max(1, in_frame - framing.TRACK_MAX_GAP))
-    if not all(coverage):
-        # Fallback: one consistent framing (no zoom) instead of sizing from a
-        # partial track that small encoding differences can change.
+    cov_mode = framing.coverage_mode(coverage)
+    cov_note = f"{sum(coverage)}/{len(coverage)} window segments tracked"
+    if cov_mode == "none":
         state.applied = False
-        state.reason = (
-            f"probe coverage incomplete ({sum(coverage)}/{len(coverage)} window segments tracked); no zoom"
-        )
-        state.path = {"coverage": coverage, "in_frame_until": in_frame, "tracked_frames": sorted(track), "mode": "none"}
+        state.reason = f"probe coverage empty ({cov_note}); no zoom"
+        state.path = {"coverage": coverage, "coverage_mode": cov_mode, "in_frame_until": in_frame, "tracked_frames": sorted(track), "mode": "none"}
         state.mean_conf_after = state.mean_conf_before
         return frames, state
 
@@ -202,6 +201,8 @@ def _decide_with_probe(
     state.path = {
         "union_box": [round(v, 1) for v in union] if union else None,
         "coverage": coverage,
+        "coverage_mode": cov_mode,
+        "coverage_note": cov_note,
         "in_frame_until": in_frame,
         "tracked_frames": sorted(track),
         "extended_to_last_frame": extended_to,
@@ -281,6 +282,7 @@ def _decide_with_probe(
     state.padding = padding
     state.reason = (
         f"athlete {share * 100:.1f}% of frame height < {limit * 100:.0f}%; following crop {factor:.3f}x"
+            + ("" if cov_mode == "full" else f"; partial coverage ({cov_note})")
     )
     return processed, state
 
