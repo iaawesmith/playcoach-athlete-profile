@@ -586,7 +586,7 @@ def predicted_exit_frame(track: dict[int, Sample], n: int, width: int, height: i
 
 def coverage_mode(coverage: Sequence[bool], required: int = COVERAGE_REQUIRED) -> str:
     """'full' when at least `required` segments are tracked, 'partial' when some
-    are, 'none' when none are (the only case that skips zoom)."""
+    are, 'none' when none are. The caller decides which modes may zoom."""
     hits = sum(1 for c in coverage if c)
     if hits == 0:
         return "none"

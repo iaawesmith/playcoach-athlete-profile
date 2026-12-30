@@ -5,9 +5,8 @@ Strategy:
   - If the median athlete height is >= MIN_ATHLETE_HEIGHT_FRAC (20%) of frame height, skip zoom.
   - The athlete is tracked through the window every few frames on athlete-sized
     crops centred on the predicted (moving) hip, seeded by the most typical
-    full-frame detection. Coverage of 3/4 window quarters is "full"; fewer
-    still zooms from the tracked quarters ("partial"); no zoom only when no
-    quarter is tracked.
+    full-frame detection. Coverage of 3/4 window quarters is "full"; any
+    partial coverage skips zoom rather than cropping to an incomplete track.
   - Follow short-segment athlete boxes, interpolate and smooth local crops.
     Resize cropped region back to original (W, H).
   - fill ratio is reported as athlete height / frame height (area against a
@@ -177,9 +176,13 @@ def _decide_with_probe(
     coverage = framing.probe_coverage(list(track), max(1, in_frame - framing.TRACK_MAX_GAP))
     cov_mode = framing.coverage_mode(coverage)
     cov_note = f"{sum(coverage)}/{len(coverage)} window segments tracked"
-    if cov_mode == "none":
+    if cov_mode != "full":
         state.applied = False
-        state.reason = f"probe coverage empty ({cov_note}); no zoom"
+        state.reason = (
+            f"probe coverage empty ({cov_note}); no zoom"
+            if cov_mode == "none"
+            else f"probe coverage partial ({cov_note}); no zoom"
+        )
         state.path = {"coverage": coverage, "coverage_mode": cov_mode, "in_frame_until": in_frame, "tracked_frames": sorted(track), "mode": "none"}
         state.mean_conf_after = state.mean_conf_before
         return frames, state
@@ -317,6 +320,8 @@ def to_dict(state: ZoomState) -> dict[str, Any]:
         "factor": state.factor,
         "final_fill_ratio": state.final_fill_ratio,
         "crop_rect": state.crop_rect,
+        "crop_rects": state.crop_rects[::5],
+        "path": state.path,
         "padding": state.padding,
         "crop_mode": state.crop_mode,
         "safety_backoff": state.safety_backoff,

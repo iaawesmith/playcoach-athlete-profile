@@ -58,6 +58,43 @@ def test_each_frame_reverse_maps_with_its_own_crop_and_keeps_world_data():
     assert frames[1].keypoints[0] == [500, 250]
 
 
+def test_partial_probe_coverage_skips_zoom():
+    class Engine:
+        def detect(self, frame):
+            points = [[100 + i, 200 + i] for i in range(33)]
+            return PoseFrame(True, points, [0.9] * 33, [])
+
+    sample = ((100.0, 200.0, 132.0, 232.0), (123.0, 223.0), 32.0)
+    original = az.framing.track_probes
+    az.framing.track_probes = lambda *args: ({0: sample, 39: sample}, [])
+    fake = types.ModuleType('app.pose')
+    fake._detect_on_crop = lambda *args: PoseFrame()
+    original_pose = sys.modules.get('app.pose')
+    sys.modules['app.pose'] = fake
+    frames = [np.zeros((500, 1000, 3), dtype=np.uint8) for _ in range(40)]
+    try:
+        processed, state = az._decide_with_probe(Engine(), frames, 1000, 500, [0, 39], az.ZoomState())
+    finally:
+        az.framing.track_probes = original
+        if original_pose is None:
+            sys.modules.pop('app.pose', None)
+        else:
+            sys.modules['app.pose'] = original_pose
+    assert processed is frames
+    assert not state.applied
+    assert state.reason == "probe coverage partial (1/4 window segments tracked); no zoom"
+    assert state.path["coverage_mode"] == "partial"
+
+
+def test_to_dict_persists_decimated_crop_rects_and_path():
+    rects = [{'x': i, 'y': 100, 'w': 200, 'h': 100} for i in range(12)]
+    path = {'mode': 'following', 'coverage': [True, True, True, False]}
+    state = az.ZoomState(crop_rects=rects, path=path)
+    out = az.to_dict(state)
+    assert out['crop_rects'] == [rects[0], rects[5], rects[10]]
+    assert out['path'] is path
+
+
 def test_confidence_drop_reverts_following_zoom():
     class Engine:
         calls = 0

@@ -300,7 +300,7 @@ def test_coverage_mode_three_of_four_is_full():
     assert f.coverage_mode([True] * 4) == "full"
 
 
-def test_coverage_mode_partial_still_zooms():
+def test_coverage_mode_identifies_partial_coverage():
     assert f.coverage_mode([True, True, False, False]) == "partial"
     assert f.coverage_mode([False, False, False, True]) == "partial"
 
